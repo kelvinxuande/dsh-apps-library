@@ -1,0 +1,4 @@
+# Airtable: one row. Its host half is index.js; client.js is the form for the user's personal access token on the Plugins page. Applied after dsh's own bundles; the user's profile patch still wins.
+- insert:
+    - id: airtable
+      name: 'airtable'

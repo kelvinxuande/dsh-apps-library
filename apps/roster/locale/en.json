@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Roster",
+    "description": "Show the people on a Google Sheet's Roster tab, with hours, cost as the sheet formats it, and manager, and write a live cost total into I1.",
+    "detail": "docs/DETAIL.md"
+  }
+}

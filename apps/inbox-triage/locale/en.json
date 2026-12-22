@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Inbox Triage",
+    "description": "Shows unread messages in your Outlook Inbox, newest first, with a count and a Mark read button on each row.",
+    "detail": "docs/DETAIL.md"
+  }
+}

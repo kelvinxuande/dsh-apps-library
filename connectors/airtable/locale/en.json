@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Airtable",
+    "description": "Read every Stock record from an Airtable base, following opaque offsets and waiting out rate limits.",
+    "detail": "docs/DETAIL.md"
+  }
+}

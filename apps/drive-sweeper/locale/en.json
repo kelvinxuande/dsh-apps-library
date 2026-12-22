@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Drive Sweeper",
+    "description": "Lists the files in one Google Drive folder with their sizes and last-changed dates, and narrows them by name.",
+    "detail": "docs/DETAIL.md"
+  }
+}

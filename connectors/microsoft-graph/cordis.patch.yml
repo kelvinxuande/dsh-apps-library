@@ -1,0 +1,4 @@
+# Microsoft Graph: one host plugin row. Applied after dsh's own bundles; the user's profile patch still wins.
+- insert:
+    - id: microsoft-graph
+      name: 'microsoft-graph'

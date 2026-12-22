@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Refund Desk",
+    "description": "Shows Stripe charges with their descriptions, customer ids and amounts, and refunds any charge in full with an idempotency key.",
+    "detail": "docs/DETAIL.md"
+  }
+}

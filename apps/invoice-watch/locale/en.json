@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Invoice Watch",
+    "description": "See every invoice in your Xero organisation with its number, contact and status, and narrow the rows by status.",
+    "detail": "docs/DETAIL.md"
+  }
+}

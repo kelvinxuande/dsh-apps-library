@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Receipt Filer",
+    "description": "Lists unread Gmail messages that carry attachments, newest first, with their sender's email address, subject and arrival time.",
+    "detail": "docs/DETAIL.md"
+  }
+}

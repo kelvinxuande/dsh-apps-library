@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OneDrive Handovers",
+    "description": "Upload a file to the Handovers folder in OneDrive from the sidebar panel or chat.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Shopify",
+    "description": "Read every product's title and in-stock quantity from a Shopify store's Admin GraphQL API, paced by Shopify's reported query cost.",
+    "detail": "docs/DETAIL.md"
+  }
+}

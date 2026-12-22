@@ -1,0 +1,3 @@
+Handover checklist
+- [x] Share payroll contacts
+- [ ] Return the building access card

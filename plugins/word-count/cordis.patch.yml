@@ -1,0 +1,3 @@
+- insert:
+    - id: word-count
+      name: 'word-count'

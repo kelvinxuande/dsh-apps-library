@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Release Notes",
+    "description": "List every page in a Confluence space and publish a titled page with a Release Notes paragraph.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Confluence",
+    "description": "List every page in a Confluence Cloud space, publish a page in storage format, and read a page body.",
+    "detail": "docs/DETAIL.md"
+  }
+}

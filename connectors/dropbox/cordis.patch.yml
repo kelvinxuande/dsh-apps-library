@@ -1,0 +1,4 @@
+# Dropbox: one row. Its host half is index.js; client.js is the form for the user's API key on the Plugins page. Applied after dsh's own bundles; the user's profile patch still wins.
+- insert:
+    - id: dropbox
+      name: 'dropbox'

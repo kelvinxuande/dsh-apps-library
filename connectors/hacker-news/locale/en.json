@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Hacker News",
+    "description": "Reads Hacker News Show HN stories and items from the public Firebase API.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Show HN Digest",
+    "description": "Today's top 20 Show HN posts, best first, each with a two-line summary written by the Harness's own model.",
+    "detail": "docs/DETAIL.md"
+  }
+}

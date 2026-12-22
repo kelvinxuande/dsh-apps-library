@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ModelArk image generation",
+    "description": "Generate images through BytePlus ModelArk from prompts and optional reference images.",
+    "detail": "docs/DETAIL.md"
+  }
+}

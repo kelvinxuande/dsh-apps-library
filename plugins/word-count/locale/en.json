@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Word count",
+    "description": "Count the words in a piece of text from a small panel in the sidebar.",
+    "detail": "docs/DETAIL.md"
+  }
+}

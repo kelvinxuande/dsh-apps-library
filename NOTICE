@@ -1,0 +1,15 @@
+dsh-apps-library
+Copyright 2026 kelvinxuande
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes third-party material under its own license:
+
+- The glyph in a bundle's icon.svg, where the icon is not letters, and the
+  same drawing in an app's client.js, is from the Lucide icon set (https://lucide.dev), Copyright (c)
+  2026 Lucide Icons and Contributors, ISC License; some glyphs are derived
+  from Feather, Copyright (c) 2013-present Cole Bemis, MIT License. The
+  license texts are in LICENSE-Lucide.
+
+The services the connectors reach are their owners'; this project is not
+affiliated with or endorsed by any of them, nor by DeepSeek.

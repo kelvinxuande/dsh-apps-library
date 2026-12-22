@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Issue Triage",
+    "description": "Shows every open issue in acme/widgets, newest first, and narrows them by label.",
+    "detail": "docs/DETAIL.md"
+  }
+}

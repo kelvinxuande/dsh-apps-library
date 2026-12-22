@@ -1,0 +1,31 @@
+# Runs each bundle's own tests on every push to main and every pull request. They need no key
+# and no Desktop app. A bundle is any folder one level under a shelf that holds a package.json.
+# Node 24 is what the Harness app runs plugins on. The test files are run by name: a
+# `node --test test/` script needs Node 25 or later.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  bundles:
+    name: Bundle tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test each bundle
+        run: |
+          for d in */*/; do
+            [ -f "$d/package.json" ] || continue
+            echo "::group::$d"
+            (cd "$d" && npm ci && node --test "test/**/*.test.mjs")
+            echo "::endgroup::"
+          done

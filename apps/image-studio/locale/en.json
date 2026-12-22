@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Image Studio",
+    "description": "Generate images through BytePlus ModelArk from a prompt and optional reference images.",
+    "detail": "docs/DETAIL.md"
+  }
+}

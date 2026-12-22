@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Intake",
+    "description": "List the files in a Dropbox folder and add a chosen file to it.",
+    "detail": "docs/DETAIL.md"
+  }
+}

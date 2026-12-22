@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Task Tracker",
+    "description": "See every active Notion task newest first, narrow by Status, and count tasks by status.",
+    "detail": "docs/DETAIL.md"
+  }
+}

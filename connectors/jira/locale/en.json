@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Jira",
+    "description": "Read Jira Cloud issues across pages and add Atlassian Document comments through REST API v3.",
+    "detail": "docs/DETAIL.md"
+  }
+}

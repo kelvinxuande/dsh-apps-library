@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Notion",
+    "description": "Read active tasks from a Notion task data source and count them by Status.",
+    "detail": "docs/DETAIL.md"
+  }
+}

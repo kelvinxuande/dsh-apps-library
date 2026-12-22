@@ -1,0 +1,4 @@
+# Image Studio: one row. Its host half is index.js, its screen client.js, whose look kit is client.kit.js. Applied after dsh's own bundles; the user's profile patch still wins.
+- insert:
+    - id: image-studio
+      name: 'image-studio'

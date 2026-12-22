@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Microsoft Graph",
+    "description": "List OneDrive files and upload a file to Handovers through Microsoft Graph.",
+    "detail": "docs/DETAIL.md"
+  }
+}

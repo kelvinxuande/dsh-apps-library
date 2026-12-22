@@ -1,0 +1,4 @@
+# Notes: one row. Its host half is index.js; its screen is the sidebar panel in client.js. Applied after dsh's own bundles; the user's profile patch still wins.
+- insert:
+    - id: notes
+      name: 'notes'

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dropbox",
+    "description": "List every entry in a Dropbox folder and upload a file to one through the Dropbox API.",
+    "detail": "docs/DETAIL.md"
+  }
+}

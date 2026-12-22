@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sprint Desk",
+    "description": "Review Jira issues in project HSP, filter them by status and add a review note.",
+    "detail": "docs/DETAIL.md"
+  }
+}
