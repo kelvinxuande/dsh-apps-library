@@ -90,7 +90,12 @@ export async function showStoryIds(config = {}, deps = {}) {
   return ids
 }
 
-/** One HN item, keeping the fields this connector understands and dropping unknown ones. Null for an unknown id. */
+/**
+ * One HN item, keeping the fields this connector understands and dropping unknown ones. Null for
+ * an unknown id. Official story items may carry `kids` (the ids of their top-level comments) and
+ * official comment items carry `parent` (the id of the item they answer); both are exposed so a
+ * caller can read top-level comments and check that each one really belongs to its story.
+ */
 export function normalizeItem(raw, expectedId) {
   if (raw === null) return null
   if (typeof raw !== 'object' || Array.isArray(raw)) {
@@ -105,6 +110,20 @@ export function normalizeItem(raw, expectedId) {
   }
   for (const key of ['time', 'score', 'descendants']) {
     if (typeof raw[key] === 'number' && Number.isFinite(raw[key])) item[key] = raw[key]
+  }
+  if (Number.isInteger(raw.parent) && raw.parent > 0) item.parent = raw.parent
+  if (Array.isArray(raw.kids)) {
+    // Only positive whole ids are readable items. Keep the official order and drop anything that
+    // could not be looked up or that repeats an earlier child.
+    const kids = []
+    const seen = new Set()
+    for (const kid of raw.kids) {
+      if (Number.isInteger(kid) && kid > 0 && !seen.has(kid)) {
+        seen.add(kid)
+        kids.push(kid)
+      }
+    }
+    item.kids = kids
   }
   if (raw.dead === true) item.dead = true
   if (raw.deleted === true) item.deleted = true
@@ -159,6 +178,8 @@ export function discussionUrl(id) {
 const linesFor = item => {
   const lines = [`#${item.id} — ${item.title ?? '(untitled)'} — ${item.score ?? 0} points — ${item.descendants ?? 0} comments — ${item.url ?? discussionUrl(item.id)}`]
   if (item.type) lines.push(`  type: ${item.type}${item.by ? ` · by ${item.by}` : ''}${item.time !== undefined ? ` · time ${item.time}` : ''}${item.dead ? ' · dead' : ''}${item.deleted ? ' · deleted' : ''}`)
+  if (item.parent !== undefined) lines.push(`  parent: ${item.parent}`)
+  if (Array.isArray(item.kids) && item.kids.length > 0) lines.push(`  kids: ${item.kids.join(', ')}`)
   return lines.join('\n')
 }
 
@@ -182,7 +203,7 @@ export function apply(ctx, config = Config({})) {
   })
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'hacker_news_show_stories',
-    description: 'List the latest Show HN stories from Hacker News, in the API list\'s order (newest first), with each story\'s id, title, type, author, posting time, score (points), comment count, external link when it has one, and flags for dead or deleted items. An optional limit reads only that many of the newest listed ids. Items Hacker News answers null for are left out.',
+    description: 'List the latest Show HN stories from Hacker News, in the API list\'s order (newest first), with each story\'s id, title, type, author, posting time, score (points), comment count, external link when it has one, kids (the ids of its top-level comments, when the official item has them), and flags for dead or deleted items. An optional limit reads only that many of the newest listed ids. Items Hacker News answers null for are left out.',
     parameters: {
       limit: { type: 'integer', description: `Optional number of the newest listed Show HN ids to read, from 1 to ${MAX_STORIES}. Leave out to read every listed id.` },
     },
@@ -204,7 +225,7 @@ export function apply(ctx, config = Config({})) {
   })), 'hacker-news.show-stories')
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'hacker_news_get_item',
-    description: 'Look up one Hacker News item by its numeric id from the Hacker News API. Returns the item\'s id, type, title, author, posting time, score, comment count, link and text when present, with dead and deleted flags; reports when Hacker News has no such item.',
+    description: 'Look up one Hacker News item by its numeric id from the Hacker News API. Returns the item\'s id, type, title, author, posting time, score, comment count, link and text when present, parent for a comment, kids (the ids of replies or top-level comments) when the official item has them, with dead and deleted flags; reports when Hacker News has no such item.',
     parameters: {
       id: { type: 'integer', required: true, description: 'The numeric Hacker News item id, such as 424242.' },
     },

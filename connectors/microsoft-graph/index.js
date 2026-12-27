@@ -361,18 +361,28 @@ async function sendFragments(uploadUrl, bytes, fileName, token, runtime, actionB
       continue
     }
     if ((response.status === 200 || response.status === 201) && isFinal) {
-      // The final reply should be the completed driveItem. The bytes were
-      // accepted by the service either way, so an empty or malformed success
-      // reply falls back to the name we sent and the byte count of the body.
+      // The final reply must be the completed driveItem. The bytes may already
+      // be stored even when this reply is unreadable, so never guess the stored
+      // name or size from what was sent: report the upload as unconfirmed and
+      // tell the caller to check the Handovers folder before uploading again.
       let completed
       try {
         completed = JSON.parse(await response.text())
       } catch {
-        completed = undefined
+        throw new GraphError(`Microsoft Graph upload unconfirmed while ${action}: the final reply could not be read as the completed file. The upload is unconfirmed; check the Handovers folder in OneDrive before uploading again.`, { status: response.status })
       }
-      const item = completed && typeof completed === 'object' ? completed : {}
-      const reportedName = typeof item.name === 'string' && item.name ? item.name : fileName
-      const reportedSize = Number.isInteger(item.size) && item.size >= 0 ? item.size : total
+      const item = completed && typeof completed === 'object' && !Array.isArray(completed) ? completed : {}
+      if (typeof item.name !== 'string' || item.name.trim().length === 0) {
+        throw new GraphError(`Microsoft Graph upload unconfirmed while ${action}: the final reply did not include a valid file name. The upload is unconfirmed; check the Handovers folder in OneDrive before uploading again.`, { status: response.status })
+      }
+      const reportedName = item.name
+      if (!Number.isInteger(item.size) || item.size < 0) {
+        throw new GraphError(`Microsoft Graph upload unconfirmed while ${action}: the final reply for ${reportedName} did not include a valid file size. The upload is unconfirmed; check the Handovers folder in OneDrive before uploading again.`, { status: response.status })
+      }
+      const reportedSize = item.size
+      if (reportedSize !== total) {
+        throw new GraphError(`Microsoft Graph upload unconfirmed while ${action}: it reported ${reportedName} as ${reportedSize} bytes, but ${total} bytes were sent. The upload is unconfirmed; check the Handovers folder in OneDrive before uploading again.`, { status: response.status })
+      }
       const result = { name: reportedName, size: reportedSize, message: `Uploaded ${reportedName}, ${reportedSize} bytes` }
       if (typeof item.id === 'string') result.id = item.id
       return result

@@ -1,12 +1,14 @@
 // Show HN Digest: the screen. It opens from its tile on the Apps page and calls its host half
-// through the route below. The control the plan names is Retry: it sits on each post whose summary
-// failed, and a quiet disabled one marks the same slot while there is nothing to retry, so the
-// control is always on the screen. Everything else is text and links.
+// through the route below. The control the plan names is "Retry summary": it sits on each post
+// whose summary failed and reads "Summary failed" beside it; a quiet disabled "Retry summary"
+// marks the same slot while there is nothing to retry, so the control is always on the screen.
+// Everything else is text and links.
 //
 // On mount it asks the host for today's ranked list with saved summaries only. Posts still missing
-// a summary show "Summarising…" and the screen asks the host for each of them, a few at a time; a
-// Retry press asks for that one post alone. The host owns reading Hacker News, the model call and
-// saving, so the screen and the agent's tool always agree.
+// a summary (or whose saved summary is stale) show "Summarising…" and the screen asks the host for
+// each of them, a few at a time; a "Retry summary" press asks for that one post alone. A failed
+// summary is never queued again automatically. The host owns reading Hacker News and the top-level
+// comments, the model call and saving, so the screen and the agent's tool always agree.
 window.__ModuleLoader__.load({
   id: 'show-hn-digest',
   factory(require) {
@@ -27,6 +29,7 @@ window.__ModuleLoader__.load({
 .apps-kit[data-app="show-hn-digest"] .shn-count { margin: 0; font-size: 1.54em; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary, inherit); }
 .apps-kit[data-app="show-hn-digest"] .shn-progress { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.93em; line-height: 1.54; color: var(--dsw-alias-label-secondary, inherit); }
 .apps-kit[data-app="show-hn-digest"] .shn-ready { margin: 0; font-variant-numeric: tabular-nums; }
+.apps-kit[data-app="show-hn-digest"] .shn-saved { margin: 0; }
 .apps-kit[data-app="show-hn-digest"] .shn-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .apps-kit[data-app="show-hn-digest"] .shn-post { display: block; min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.14)); }
 .apps-kit[data-app="show-hn-digest"] .shn-post:first-child { padding-top: 0; }
@@ -59,7 +62,7 @@ window.__ModuleLoader__.load({
     const Icon = name => h(KitIcon, { name });
 
     const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-    const IdleRetry = () => h('button', { type: 'button', className: 'k-button k-quiet k-small', disabled: true, title: 'Retry becomes available when a summary could not be written.' }, 'Retry');
+    const IdleRetry = () => h('button', { type: 'button', className: 'k-button k-quiet k-small', disabled: true, title: 'Retry summary becomes available when a summary could not be written.' }, 'Retry summary');
 
     function Summary({ summary, onRetry }) {
       if (summary?.status === 'ready' && Array.isArray(summary.lines) && summary.lines.length === 2) {
@@ -69,8 +72,8 @@ window.__ModuleLoader__.load({
       }
       if (summary?.status === 'failed') {
         return h('div', { className: 'shn-failed' },
-          h('p', { className: 'k-error shn-unavailable' }, 'Summary unavailable'),
-          h('button', { type: 'button', className: 'k-button k-quiet k-small', onClick: () => onRetry(summary?.id) }, 'Retry'),
+          h('p', { className: 'k-error shn-unavailable' }, 'Summary failed'),
+          h('button', { type: 'button', className: 'k-button k-quiet k-small', onClick: () => onRetry(summary?.id) }, 'Retry summary'),
           summary.reason ? h('p', { className: 'k-hint shn-reason' }, summary.reason) : null);
       }
       return h('p', { className: 'k-hint shn-pending' }, 'Summarising…');
@@ -191,11 +194,13 @@ window.__ModuleLoader__.load({
       const failed = view.posts.filter(post => post.summary?.status === 'failed').length;
       const ready = view.posts.filter(post => post.summary?.status === 'ready').length;
       const complete = view.posts.length > 0 && ready === view.count
-      const progressNote = complete ? (view.restored === view.count ? ' · saved summaries loaded' : ' · saved for next time') : ''
+      const progressLabel = `${ready} of ${view.count} summarised`
+      const progressNote = complete ? (view.restored === view.count ? 'saved summaries loaded' : 'saved for next time') : ''
       return Screen(lead,
         h('div', { className: 'shn-top' },
           h('p', { className: 'shn-count', role: 'status' }, view.summary),
-          view.posts.length > 0 ? h('p', { className: 'k-hint shn-ready' }, `${ready} of ${view.count} ${view.count === 1 ? 'summary' : 'summaries'} ready${progressNote}`) : null,
+          view.posts.length > 0 ? h('p', { className: 'k-hint shn-ready', 'aria-live': 'polite' }, progressLabel) : null,
+          view.posts.length > 0 && progressNote ? h('p', { className: 'k-hint shn-saved' }, progressNote) : null,
           pending > 0 ? h('div', { className: 'shn-progress' }, h('progress', { 'aria-label': 'Writing summaries' }), h('span', null, 'Summarising…')) : null,
           failed === 0 ? h(IdleRetry) : null),
         view.posts.length > 0

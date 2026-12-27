@@ -7,7 +7,7 @@ Generate images through BytePlus ModelArk from a prompt and optional reference i
 Opens from its tile on the Apps page. The controls are the ones the plan names:
 
 - **Prompt**: a field to type in
-- **Model**: a list of **dola-seedream-5-0-flash-260915**, **dola-seedream-5-0-pro-260628**
+- **Model**: a list of **dola-seedream-5-0-flash-260915**, **dola-seedream-5-0-pro-260628**, **dola-seedream-5-5-261028**
 - **Size**: a list of **2K**, **1K**, **1.5K**, **1:1**, **4:3**, **3:4**, **16:9**, **9:16**, **3:2**, **2:3**, **21:9**
 - **Output format**: a list of **png**, **jpeg**
 - **Watermark**: a box to tick

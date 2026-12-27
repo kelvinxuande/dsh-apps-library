@@ -9,6 +9,8 @@ target: baseline-widely
 
 # Refund Desk
 
+Version 0.1.1 remains proposed. Apps Agent added a read-only preview and explicit confirmation of the charge, currency and remaining amount. It also changed refund validation, currency handling and request decoding after the trials below. Fresh trials are required.
+
 Verdict: the user delegated every choice: "Decide yourself and continue; do not ask again." They reported no problems. Refund Desk was built new as one app bundle in the library, passed its trials and was installed into this Harness. Its tile is on the Apps page below Plugins; its chat tool is `refund_desk_run`.
 
 Reused as built on a later request for the same app: the user again answered "Decide yourself and continue; do not ask again." The folder was not changed; fresh trials passed on the same fingerprint and the app was installed live into this Harness.

@@ -1,6 +1,6 @@
 {
   "name": "drive-sweeper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Lists the files in one Google Drive folder with their sizes and last-changed dates, and narrows them by name.",
   "type": "module",

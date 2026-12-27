@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     }
     const Icon = name => h(KitIcon, { name });
     // What each list offers, as the plan says. The host half holds the same list.
-    const OPTIONS = {"model":["dola-seedream-5-0-flash-260915","dola-seedream-5-0-pro-260628"],"size":["2K","1K","1.5K","1:1","4:3","3:4","16:9","9:16","3:2","2:3","21:9"],"outputFormat":["png","jpeg"]};
+    const OPTIONS = {"model":["dola-seedream-5-0-flash-260915","dola-seedream-5-0-pro-260628","dola-seedream-5-5-261028"],"size":["2K","1K","1.5K","1:1","4:3","3:4","16:9","9:16","3:2","2:3","21:9"],"outputFormat":["png","jpeg"]};
     const MAX_FILE_BYTES = 30 * 1024 * 1024;
     const IMAGE_STYLE = { display: 'block', maxWidth: '100%', height: 'auto', border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.3))', borderRadius: 'var(--dsw-radius-md, 12px)', background: 'var(--dsw-alias-bg-layer-1, transparent)' };
     const SIZE_STYLE = { fontVariantNumeric: 'tabular-nums' };

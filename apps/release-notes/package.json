@@ -1,6 +1,6 @@
 {
   "name": "release-notes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "List every page in a Confluence space and publish a titled page with a Release Notes paragraph.",
   "type": "module",

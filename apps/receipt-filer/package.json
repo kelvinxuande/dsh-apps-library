@@ -1,6 +1,6 @@
 {
   "name": "receipt-filer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Lists unread Gmail messages that carry attachments, newest first, with their sender, subject and arrival time.",
   "type": "module",

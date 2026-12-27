@@ -1,6 +1,6 @@
 {
   "name": "dropbox",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "List every entry in a Dropbox folder and upload a file to one through the Dropbox API.",
   "type": "module",

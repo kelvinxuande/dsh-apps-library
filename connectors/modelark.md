@@ -1,30 +1,16 @@
 ---
 title: BytePlus ModelArk image generation
 use_when: generate an image with BytePlus ModelArk (Seedream 5.0 pro or flash) from a prompt and optional reference images
-status: proven
-evidence:
-  - session: 0a4aae83-5b6e-45b1-b6fc-2df285160d2b
-    trial: 1
-    fingerprint: ba8f26a1bf1ac7ea1c5d643d5230239f2a27ccc0f7a946c6d5d684e58fd71171
-    twin:
-      trial: 8
-      fingerprint: d947a5f22abc104ef4b592b297723a8426f531ea86a107ce7b75e1c782e6e57b
-      broke: the broken copy drops the Authorization header from image generation calls
-      failed_on: 'expected tool modelark_generate_image returned a result: NO (every call of it failed); expected text in the answer: NO'
-  - session: 218a4dc5-a663-470a-8f2a-84d166a7157e
-    trial: 10
-    fingerprint: ba8f26a1bf1ac7ea1c5d643d5230239f2a27ccc0f7a946c6d5d684e58fd71171
-    twin:
-      trial: 11
-      fingerprint: 51592c8fd9eb3bd678e0680dabd9465da8e3ad1b1db74841e16ed299a5aa7099
-      broke: the broken copy drops the Authorization header from image generation calls
-      failed_on: 'the tool call failed with HTTP 401, so neither the tool result nor the expected text was returned'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 ---
 
-BytePlus ModelArk image generation, built and installed on 2026-12-20. Proven against the local stand-in only: no trial reached the real service.
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.2.0` was bumped to `0.2.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.2.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
+BytePlus ModelArk image generation, built and installed on 2026-12-20. The earlier build was proven against the local stand-in only: no trial reached the real service.
 
 Reused as built from the shared library in session `0a4aae83-5b6e-45b1-b6fc-2df285160d2b`: trialled again against the local stand-in on the unchanged folder fingerprint `ba8f26a1bf1ac7ea1c5d643d5230239f2a27ccc0f7a946c6d5d684e58fd71171`, with its broken twin failing the same trial, then installed with `plugin_manager install_bundle` (`application: "applied"`, enabled, version 0.1.0).
 
@@ -33,18 +19,16 @@ Apps that use it: Image Studio (installed) calls the `modelark` service through 
 <!-- brief: written by apps_plan when the user agreed to the plan; edit it through apps_plan -->
 ## Brief
 
-As found on 2026-12-20, before the build. What the build then proved is under the headings below.
+As found on 2026-12-26, before the build. What the build then proved is under the headings below.
 
-- **Service:** BytePlus ModelArk image generation, one operation: POST {baseUrl}/images/generations. The default baseUrl is https://ark.ap-southeast.bytepluses.com/api/v3 (the connector builds that path). A JSON request carries model, prompt, optional image as one string or an array of accessible URLs or data URLs (Seedream 5.0 pro/flash accept up to 10 reference images), size, output_format (png or jpeg), watermark (boolean), and response_format (url or b64_json). Success is {created, model, data:[{url or b64_json, size, output_format}], usage}; data[].size is the actual pixel dimensions such as 2048x2048 and is what the app displays. Seedream 5.0 pro/flash size is either a tier (1K, 1.5K, 2K) or explicit WxH within 921,600 to 4,624,220 total pixels and aspect ratio 1/16 to 16. The 2K aspect presets become explicit pixel sizes: 1:1 2048x2048, 4:3 2368x1776, 3:4 1776x2368, 16:9 2816x1584, 9:16 1584x2816, 3:2 2496x1664, 2:3 1664x2496, 21:9 3136x1344. Input images may be jpeg, png, webp, bmp, tiff, gif, heic or heif, each up to 30 MB, more than 14 px in each dimension, 196 to 36,000,000 total pixels and aspect ratio 1/16 to 16, sent as data:image/<lowercase subtype>;base64,<data>. The docs list dola-seedream-5-0-flash-260915 (default) and dola-seedream-5-0-pro-260628 as the two Seedream 5.0 models, with the same size tiers and png/jpeg support.
-- **Auth:** API key authentication: Authorization: Bearer <API key> on every request. The user obtains a long-lived key from BytePlus ModelArk API Key Management and saves it in the connector's own form under Plugins, where it is kept in the Harness credential store. The connector reads the saved key at call time; its optional apiKey setting, when set, is used instead for test servers. Missing or invalid credentials receive HTTP 401 Unauthorized with error type AuthenticationError.
-- **Limits:** The Seedream 5.0 pro/flash IPM rate limit is 500 images per minute per model version per account. Exceeding it returns HTTP 429 TooManyRequests with code ModelAccountIpmRateLimitExceeded; the reference states no Retry-After wait for this refusal, so the connector reports it and does not automatically resend a billed generation. Generated URLs expire within 24 hours, so the connector requests b64_json and also handles a URL response by fetching the bytes immediately. Prompts longer than the recommended 600 English words or 300 Chinese characters may lose detail but are not refused by length alone.
-- **Stand-in:** A local Node HTTP stand-in beside the connector serves POST /images/generations at the address supplied by the connector's baseUrl setting for a trial. It accepts only Authorization: Bearer <configured test key>; a missing or different credential gets the documented 401 AuthenticationError JSON. It validates the JSON request shape from the reference: nonempty prompt and valid model, size tier or WxH within the documented range, output_format png or jpeg, boolean watermark, response_format url or b64_json, and at most 10 well-formed image data URLs with lower-case format. A malformed request gets HTTP 400 InvalidParameter. Success returns {created, model, data:[{b64_json (a real PNG), size, output_format}], usage}; size tiers map to 1K 1024x1024, 1.5K 1536x1536, 2K 2048x2048, and explicit WxH is returned unchanged. Each request is logged to a temporary-file path with method, path, authorization scheme and body fields, and each decoded input image's SHA-256, so the trial can check what reached the service. A designated test prompt can return 429 for checking error handling.
+- **Service:** BytePlus ModelArk image generation: POST {baseUrl}/images/generations, with default baseUrl https://ark.ap-southeast.bytepluses.com/api/v3. The build already calls this for Seedream 5.0 flash (`dola-seedream-5-0-flash-260915`) and pro (`dola-seedream-5-0-pro-260628`); add the newer Dola-Seedream 5.5 model ID `dola-seedream-5-5-261028` as a third choice. The JSON request carries model, prompt, optional image as one string or an array of URLs or data URLs (5.5 supports text-to-image, single-image-to-image and multi-reference-to-image with up to 10 references), size, output_format (png or jpeg), watermark (boolean) and response_format. For 5.5, size is a tier (`1K`, `1.5K`, `2K`; default `2K`) or explicit widthxheight; total pixels must be 921,600 to 8,294,400 and aspect ratio 1/16 to 16, with 16:9 capped at 3840x2160. The documented 2K reference dimensions match the existing presets, such as 16:9 to 2816x1584. 5.5 supports png (default) and jpeg. Success is {created, model, data:[{b64_json or url, size, output_format}], usage}; data[].size is the actual dimensions to show unchanged.
+- **Auth:** API key authentication: `Authorization: Bearer <API key>` on every request. The user creates a long-lived key in BytePlus ModelArk API Key Management and saves it in the connector's own form under Plugins, where it is kept in the Harness credential store and read at each call. The optional apiKey setting is only a test-server override. Missing or invalid credentials receive HTTP 401.
+- **Limits:** Seedream 5.5 has a default rate limit of 50 images per minute (IPM): accounts with 5.5 enabled at or after 21:00 UTC+8 on November 30, 2026 have 50 IPM; accounts enabled earlier kept their previous limit through December 4, 2026 and then move to 50 IPM from December 5, 2026. Existing Seedream 5.0 pro/flash remain at the previously documented 500 IPM per model version per account. Seedream 5.5 accepts at most 10 reference images; inputs may be jpeg, png, webp, bmp, tiff, gif, heic or heif, each up to 30 MB, more than 14 px in each dimension, 196 to 36,000,000 total pixels and aspect ratio 1/16 to 16. Prompts over the recommended 600 English words or 300 Chinese characters may lose detail. Generated URLs expire within 24 hours, so the connector asks for b64_json and fetches a URL result immediately. Do not automatically resend a billed generation after a 429 or timeout.
+- **Stand-in:** The existing local Node stand-in answers POST /images/generations for the trial. Extend it to accept the third model ID `dola-seedream-5-5-261028`, to validate the same JSON request shape (model, nonempty prompt, valid size, output_format, boolean watermark, response_format, up to 10 well-formed reference data URLs), and to return a real fixture image with service-reported size and format. For 5.5 it should accept explicit dimensions through 8,294,400 total pixels and enforce the 16:9 cap. It accepts only `Authorization: Bearer <configured test key>` and logs each request's model, prompt, size, output format, watermark and each decoded reference's SHA-256. It is not real ModelArk output.
+- **Description:** None found: BytePlus publishes this API reference as HTML documentation; no public OpenAPI or other machine-readable specification was found on the pages read.
 - **Sources:**
-  - https://docs.byteplus.com/en/docs/modelark/image-generation-tutorial (service, limits, stand_in)
-  - https://docs.byteplus.com/en/docs/modelark/seedream-5-0-pro (service, limits, stand_in)
+  - https://docs.byteplus.com/en/docs/modelark/seedream-5-5 (service, limits, stand_in)
   - https://docs.byteplus.com/en/docs/modelark/image-generation-api (service, auth, limits, stand_in)
-  - https://docs.byteplus.com/en/docs/modelark/base-url-and-authentication (auth, service)
-  - https://docs.byteplus.com/en/docs/modelark/error-codes (auth, limits, stand_in)
 <!-- /brief -->
 
 ## Do

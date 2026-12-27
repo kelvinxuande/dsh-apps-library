@@ -1,6 +1,6 @@
 {
   "name": "cycle-board",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Show the active issues in Linear team ENG newest first, filter them by state, and report Linear errors.",
   "type": "module",

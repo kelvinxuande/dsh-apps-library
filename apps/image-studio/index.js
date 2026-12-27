@@ -19,6 +19,7 @@ export const OPTIONS = {
   model: [
     'dola-seedream-5-0-flash-260915',
     'dola-seedream-5-0-pro-260628',
+    'dola-seedream-5-5-261028',
   ],
   size: [
     '2K',
@@ -170,11 +171,16 @@ export async function handle(req, res, { service } = {}) {
   try {
     if (req.method === 'GET') return reply(200, { result: present(latest) })
     if (req.method !== 'POST') return reply(405, { error: 'Use GET to restore the result or POST to generate.' })
-    let body = ''
+    // dsh-apps request reader v2
+    const parts = []
+    let received = 0
     for await (const chunk of req) {
-      body += chunk
-      if (body.length > MAX_REQUEST_CHARS) return reply(413, { error: 'The selected images are too large to send together. Choose fewer or smaller images and try again.' })
+      const bytes = Buffer.from(chunk)
+      received += bytes.length
+      if (received > MAX_REQUEST_CHARS) return reply(413, { error: 'The selected images are too large to send together. Choose fewer or smaller images and try again.' })
+      parts.push(bytes)
     }
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
     let sent
     try { sent = JSON.parse(body || '{}') } catch { return reply(400, { error: 'The request could not be read. Try again.' }) }
     const bytesOf = file => ({ name: String(file?.name ?? 'input image'), bytes: Buffer.from(String(file?.base64 ?? ''), 'base64') })
@@ -191,8 +197,16 @@ export async function handleFile(req, res) {
   const reply = (status, body) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) }
   try {
     if (req.method !== 'POST') return reply(405, { error: 'Use POST to download the generated image.' })
-    let body = ''
-    for await (const chunk of req) { body += chunk; if (body.length > 10_000) return reply(413, { error: 'The download request is too large.' }) }
+    // dsh-apps request reader v2
+    const parts = []
+    let received = 0
+    for await (const chunk of req) {
+      const bytes = Buffer.from(chunk)
+      received += bytes.length
+      if (received > 10_000) return reply(413, { error: 'The download request is too large.' })
+      parts.push(bytes)
+    }
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
     let sent
     try { sent = JSON.parse(body || '{}') } catch { return reply(400, { error: 'The download request could not be read. Try again.' }) }
     const file = fileOf({ id: typeof sent.id === 'string' ? sent.id : undefined })
@@ -214,10 +228,10 @@ export function apply(ctx) {
     scoped.effect(() => () => { if (service === scoped.modelark) service = undefined }, 'image-studio.connector')
     scoped.effect(() => scoped.tools.register(defineTool({
       name: 'image_studio_run',
-      description: 'Generate one image with BytePlus ModelArk through the ModelArk connector, from a prompt and up to 10 optional reference images. This is the same operation as the app\'s Generate button and returns the service-reported size and format. The Image Studio screen shows the image itself.',
+      description: 'Generate one image with BytePlus ModelArk through the ModelArk connector, from a prompt and up to 10 optional reference images. Offers Seedream 5.0 flash, Seedream 5.0 pro and newer Seedream 5.5. This is the same operation as the app\'s Generate button and returns the service-reported size and format. The Image Studio screen shows the image itself.',
       parameters: {
         prompt: { type: 'string', required: true, description: 'What the image should show. Cannot be empty.' },
-        model: { type: 'string', description: `Optional. "${DEFAULTS.model}" (default, faster) or "${OPTIONS.model[1]}".` },
+        model: { type: 'string', description: `Optional. "${DEFAULTS.model}" (default, faster), "${OPTIONS.model[1]}", or the newer "${OPTIONS.model[2]}".` },
         size: { type: 'string', description: `Optional. One of ${OPTIONS.size.join(', ')}; default "${DEFAULTS.size}". Ratio presets are sent as their 2K pixel dimensions.` },
         outputFormat: { type: 'string', description: 'Optional. "png" (default) or "jpeg".' },
         watermark: { type: 'boolean', description: 'Optional. true adds the ModelArk watermark (default); false omits it.' },

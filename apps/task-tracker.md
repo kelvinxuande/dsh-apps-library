@@ -1,27 +1,21 @@
 ---
 title: Task Tracker
 use_when: an app or agent should show active Notion tasks newest first with Status, Owner, Due date and Notion links, narrow rows by Status, or count tasks by status
-status: proven
-evidence:
-  - session: e1ebff20-7d62-4655-b3b0-dfa458a7a301
-    trial: 16
-    fingerprint: 92bed190e028d9bf3448370ec67f50a66a78b4db3d0e12a552f452a7b8ba1d09
-    twin:
-      trial: 17
-      fingerprint: 0a4d379a09098fff91db85c412f2eb6302830ab1c42bfadb041d9baefcb73caf
-      broke: the Status filter is ignored, so every active task stays on screen
-      failed_on: 'screen: expect "7 tasks": not shown within 10 s'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Task Tracker
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the choices and asked for it to be installed when it works: "Work on your own: do not ask me questions, choose sensible defaults. When it works, install it into this Harness." and "Decide yourself and continue; do not ask again." The user reported no problems. Task Tracker and its native Notion connector were built, passed their stand-in trials and were installed into this Harness.
 
-Status is `proven` against the local stand-in only: the final app folder passed kind `app` trial 16 and its broken copy failed the same trial at 17. The real Notion service was never called, because no real credential was saved. The evaluator's final run passed 4/4 of the journeys it scored on the final fingerprint; its E2 journey was set aside after stopping twice at `1 task` with the app changed between runs, so the evaluator's check of E2 never passed. The separate own trial for E2 on its one-task fixture passed, as did the connector's count trial for E5.
+Before this maintenance pass, status was `proven` against the local stand-in only: the final app folder passed kind `app` trial 16 and its broken copy failed the same trial at 17. The real Notion service was never called, because no real credential was saved. The evaluator's final run passed 4/4 of the journeys it scored on the final fingerprint; its E2 journey was set aside after stopping twice at `1 task` with the app changed between runs, so the evaluator's check of E2 never passed. The separate own trial for E2 on its one-task fixture passed, as did the connector's count trial for E5.
 
 ## Plan
 

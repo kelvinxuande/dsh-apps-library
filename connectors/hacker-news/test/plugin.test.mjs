@@ -93,6 +93,50 @@ test('a text-only story keeps its text and has no url', async () => {
   assert.equal('dead' in item, false)
 })
 
+test('official story kids and comment parents are exposed, in order and without unreadable ids', async () => {
+  const rawStory = story(500, 123, { kids: [501, 502, 503], parent: undefined, junk: 'ignored' })
+  const rawComment = { id: 501, type: 'comment', by: 'reader', time: 1_700_000_501, text: '<p>Useful, thanks.</p>', parent: 500, kids: [601, 602] }
+  const { fetch, calls } = fakeHackerNews({ ids: [500], items: { 500: rawStory, 501: rawComment } })
+  const [listed] = await plugin.showStories({ baseUrl: 'http://hn.test/v0' }, {}, { fetch })
+  assert.deepEqual(listed.kids, [501, 502, 503])
+  assert.equal('parent' in listed, false)
+  const storyItem = await plugin.getItem(500, { baseUrl: 'http://hn.test/v0' }, { fetch })
+  assert.deepEqual(storyItem.kids, [501, 502, 503])
+  const comment = await plugin.getItem(501, { baseUrl: 'http://hn.test/v0' }, { fetch })
+  assert.deepEqual(comment, {
+    id: 501,
+    type: 'comment',
+    by: 'reader',
+    time: 1_700_000_501,
+    text: '<p>Useful, thanks.</p>',
+    parent: 500,
+    kids: [601, 602],
+  })
+  // The fields reach the agent's rendering too, so the agent can see and use them.
+  const listedText = plugin.listAgentText({ count: 1, stories: [listed] })
+  assert.match(listedText, /kids: 501, 502, 503/)
+  const itemText = plugin.agentText({ found: true, id: 501, item: comment })
+  assert.match(itemText, /parent: 500/)
+  assert.match(itemText, /kids: 601, 602/)
+  // No extra requests: kids are only exposed from the official item, never fetched here.
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
+    '/v0/showstories.json',
+    '/v0/item/500.json',
+    '/v0/item/500.json',
+    '/v0/item/501.json',
+  ])
+})
+
+test('missing or malformed kids and parent are left out; an empty official kids list stays an empty list', () => {
+  assert.deepEqual(plugin.normalizeItem({ id: 1, type: 'story', kids: [] }, 1).kids, [])
+  assert.deepEqual(plugin.normalizeItem({ id: 1, type: 'story', kids: [3, 3, '4', 0, -1, 1.5, 5] }, 1).kids, [3, 5])
+  assert.equal('kids' in plugin.normalizeItem({ id: 1, type: 'story', kids: 'many' }, 1), false)
+  assert.equal('kids' in plugin.normalizeItem({ id: 1, type: 'story' }, 1), false)
+  assert.equal('parent' in plugin.normalizeItem({ id: 1, type: 'comment', parent: 'story' }, 1), false)
+  assert.equal('parent' in plugin.normalizeItem({ id: 1, type: 'comment', parent: 0 }, 1), false)
+  assert.equal(plugin.normalizeItem({ id: 1, type: 'comment', parent: 42 }, 1).parent, 42)
+})
+
 test('a non-2xx status, unreachable host, non-JSON body or wrong shape is a clear failure, never an empty list', async () => {
   await assert.rejects(plugin.showStories({ baseUrl: 'http://hn.test/v0' }, {}, { fetch: async () => json({ error: 'down' }, 503) }), /HTTP 503/)
   await assert.rejects(plugin.showStories({ baseUrl: 'http://hn.test/v0' }, {}, { fetch: async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }) } }), /Could not reach Hacker News.*ECONNREFUSED/)

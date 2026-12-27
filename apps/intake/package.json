@@ -1,6 +1,6 @@
 {
   "name": "intake",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "List the files in a Dropbox folder and add a chosen file to it.",
   "type": "module",

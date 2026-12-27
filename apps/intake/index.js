@@ -70,11 +70,16 @@ export function createHandler(getSource) {
     const reply = (status, body) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) }
     try {
       if (req.method !== 'POST') return reply(405, { error: 'use POST' })
-      let body = ''
+      // dsh-apps request reader v2
+      const parts = []
+      let received = 0
       for await (const chunk of req) {
-        body += chunk
-        if (body.length > 2_000_000) return reply(413, { error: 'the request is too large' })
+        const bytes = Buffer.from(chunk)
+        received += bytes.length
+        if (received > 2_000_000) return reply(413, { error: 'the request is too large' })
+        parts.push(bytes)
       }
+      const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
       const sent = JSON.parse(body || '{}')
       if (!sent || typeof sent !== 'object' || Array.isArray(sent)) throw new Error('the request must be a JSON object')
       const bytesOf = file => ({ name: String(file?.name ?? 'file'), bytes: Buffer.from(String(file?.base64 ?? ''), 'base64') })

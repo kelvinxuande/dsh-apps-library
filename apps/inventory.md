@@ -3,17 +3,21 @@ title: Inventory
 use_when: an app that reads every Stock record from an Airtable base, counts the parts shown and out of stock, and narrows the rows to unfinished parts
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-21
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Inventory
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the decisions and said "Decide yourself and continue; do not ask again.", and asked that the app be installed once it works. The user reported no problem with the finished app. Inventory is installed with its native Airtable connector. The build's own trials and the evaluator's journeys passed on the final folder, and the connector was proven against its stand-in. The real Airtable service was not checked because no real personal access token was saved.
 
 Status is `proposed`: the final app trials passed, but no named broken twin of Inventory was kept and trialled for this entry. The evaluator broke host copies itself; that is not this entry's evidence.
 
-Reused on 2026-12-21 and re-proved on this Harness in session `511e4534-f47a-45b0-b815-abb0ba7f7191` against the Airtable connector's local stand-in. The folder and fingerprint were unchanged; the real Airtable service was not checked. Only the stand-in answered, so status stays `proposed`.
+Reused on 2026-12-21 and re-proved on this Harness in session `511e4534-f47a-45b0-b815-abb0ba7f7191` against the Airtable connector's local stand-in. The folder and fingerprint were unchanged; the real Airtable service was not checked. Only the stand-in answered, so status stayed `proposed` before this maintenance pass.
 
 ## Plan
 

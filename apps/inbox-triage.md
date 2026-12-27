@@ -1,27 +1,21 @@
 ---
 title: Inbox Triage
 use_when: an app shows the unread messages in an Outlook Inbox newest first, with an unread count and a Mark read button on each row, and a tool that reads or marks them
-status: proven
-evidence:
-  - session: 7fbfde50-6a60-43ae-a0d4-c8bdaa07ea1a
-    trial: 23
-    fingerprint: 3bfb83ebd1a28a8f6934a3794184b10d0d14dbd040f92e2303bc705d1418bdae
-    twin:
-      trial: 33
-      fingerprint: 490d7e5ecd424f58108bc5ebb3b42a72eff986f48205ee57e8a87d9699b0036d
-      broke: next-page links are accepted but the second page is never fetched
-      failed_on: 'screen: expect "12 unread": not shown within 10 s; task: expected text in the answer: NO (answered 10 unread)'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Inbox Triage
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated every choice: "Decide yourself and continue; do not ask again." They reported no problems. Inbox Triage was built as one app bundle in the library, passed its trials and was installed into this Harness. Its chat tool is `inbox_triage`; its screen is the Inbox Triage tile on the Apps page.
 
-Status is `proven` against the local stand-in only: the final folder passed kind `app` trial 23 with the tool and its screen, and its broken copy failed the same trial at 33. The final folder also passed the evaluator's run at 32, 5/5 journeys. No call reached real Microsoft Graph, because no delegated credential was available here. The rendered look was not checked: this model reads no images and `apps_look` refused for the same reason.
+Before this maintenance pass, status was `proven` against the local stand-in only: the final folder passed kind `app` trial 23 with the tool and its screen, and its broken copy failed the same trial at 33. The final folder also passed the evaluator's run at 32, 5/5 journeys. No call reached real Microsoft Graph, because no delegated credential was available here. The rendered look was not checked: this model reads no images and `apps_look` refused for the same reason.
 
 Re-trialled unchanged on this machine in session `2a9db5e9-0717-42ca-ba76-3c3175433151`: against fresh local stand-ins the folder passed the app trials covering all five examples, including the single-message mailbox, a second opening after a mark-read, the throttled reads and writes, the wrong token and the blank token. The user again delegated the verdict and the app was installed here. No broken twin was run in that session; the `evidence` above is still the original build's, so the folder and entry remain proven only as recorded there. Still no call reached real Microsoft Graph.
 

@@ -1,6 +1,6 @@
 {
   "name": "show-hn-digest",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "description": "Today's top 20 Show HN posts, best first, each with a two-line summary written by the Harness's own model.",
   "type": "module",

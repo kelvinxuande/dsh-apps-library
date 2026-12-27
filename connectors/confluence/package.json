@@ -1,6 +1,6 @@
 {
   "name": "confluence",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "List every page in a Confluence Cloud space, publish a page in storage format, and read a page body.",
   "type": "module",

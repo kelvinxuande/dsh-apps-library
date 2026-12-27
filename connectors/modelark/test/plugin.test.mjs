@@ -81,7 +81,11 @@ test('defaults send the RFC fields explicitly to the documented endpoint with Be
 })
 
 test('model, size, format and watermark accept the usual spellings, and ratios become explicit 2K dimensions', () => {
+  assert.equal(plugin.DEFAULT_MODEL, 'dola-seedream-5-0-flash-260915')
+  assert.deepEqual(plugin.MODELS, ['dola-seedream-5-0-flash-260915', 'dola-seedream-5-0-pro-260628', 'dola-seedream-5-5-261028'])
   assert.equal(plugin.normalizeModel('DOLA-SEEDREAM-5-0-PRO-260628'), 'dola-seedream-5-0-pro-260628')
+  assert.equal(plugin.normalizeModel('DOLA-SEEDREAM-5-5-261028'), 'dola-seedream-5-5-261028')
+  assert.equal(plugin.normalizeModel(undefined), plugin.DEFAULT_MODEL)
   assert.equal(plugin.normalizeSize('1k'), '1K')
   assert.equal(plugin.normalizeSize('1.5K'), '1.5K')
   assert.equal(plugin.normalizeSize('2k'), '2K')
@@ -100,6 +104,7 @@ test('model, size, format and watermark accept the usual spellings, and ratios b
   assert.equal(plugin.normalizeWatermark('off'), false)
   assert.equal(plugin.normalizeWatermark('YES'), true)
   assert.throws(() => plugin.normalizeModel('flux-pro'), /does not offer the model/)
+  assert.throws(() => plugin.normalizeModel('flux-pro'), /dola-seedream-5-5-261028/)
   assert.throws(() => plugin.normalizeSize('100x100'), /outside the allowed/)
   assert.throws(() => plugin.normalizeSize('160000x10'), /aspect ratio/)
   assert.throws(() => plugin.normalizeOutputFormat('webp'), /Choose png or jpeg/)
@@ -115,6 +120,63 @@ test('a landscape jpeg request uses explicit dimensions, the pro model, jpeg and
   assert.equal(sent.output_format, 'jpeg')
   assert.equal(sent.watermark, false)
   assert.equal(made.size, '2816x1584')
+  assert.equal(made.format, 'jpeg')
+})
+
+test('the newer Seedream 5.5 is a third choice that accepts larger explicit sizes and references, while 5.0 keeps its smaller limit', async () => {
+  assert.equal(plugin.DEFAULT_MODEL, 'dola-seedream-5-0-flash-260915')
+  assert.equal(plugin.SEEDREAM_55_MODEL, 'dola-seedream-5-5-261028')
+  assert.deepEqual(plugin.MODELS.slice(0, 2), ['dola-seedream-5-0-flash-260915', 'dola-seedream-5-0-pro-260628'])
+  assert.equal(plugin.MODELS[2], plugin.SEEDREAM_55_MODEL)
+
+  // Both models accept the documented 2K presets and tiers.
+  for (const model of plugin.MODELS) {
+    for (const [ratio, explicit] of Object.entries(plugin.SIZE_PRESETS)) assert.equal(plugin.normalizeSize(ratio, model), explicit)
+    for (const [tier, expected] of [['1k', '1K'], ['1.5K', '1.5K'], ['2k', '2K']]) assert.equal(plugin.normalizeSize(tier, model), expected)
+  }
+
+  // The documented 5.5 valid example and its maximum square and 16:9 sizes are accepted.
+  assert.equal(plugin.normalizeSize('2880x1440', 'dola-seedream-5-5-261028'), '2880x1440')
+  assert.equal(plugin.normalizeSize('2880 X 2880', 'DOLA-SEEDREAM-5-5-261028'), '2880x2880')
+  assert.equal(plugin.normalizeSize('3840x2160', plugin.SEEDREAM_55_MODEL), '3840x2160')
+  assert.equal(plugin.normalizeSize('3840×2160', plugin.SEEDREAM_55_MODEL), '3840x2160')
+
+  // 5.0 models still refuse sizes above their own limit, and 5.5 enforces its pixel and aspect limits.
+  for (const model of plugin.MODELS.slice(0, 2)) assert.throws(() => plugin.normalizeSize('2880x2880', model), /outside the allowed 921,600 to 4,624,220/)
+  assert.throws(() => plugin.normalizeSize('2880x2880'), /outside the allowed 921,600 to 4,624,220/)
+  assert.throws(() => plugin.normalizeSize('512x512', plugin.SEEDREAM_55_MODEL), /outside the allowed 921,600 to 8,294,400/)
+  assert.throws(() => plugin.normalizeSize('3328x2496', plugin.SEEDREAM_55_MODEL), /outside the allowed 921,600 to 8,294,400/)
+  assert.throws(() => plugin.normalizeSize('4096x2304', plugin.SEEDREAM_55_MODEL), /16:9 images can be at most 3840x2160/)
+  assert.throws(() => plugin.normalizeSize('160000x10', plugin.SEEDREAM_55_MODEL), /aspect ratio/)
+
+  const doFetch = fakeFetch(() => json(okBody({
+    model: plugin.SEEDREAM_55_MODEL,
+    data: [{ b64_json: PNG.toString('base64'), size: '3840x2160', output_format: 'jpeg' }],
+  })))
+  const made = await plugin.generateImage({
+    prompt: 'A wide cinematic mountain lake',
+    model: 'dola-seedream-5-5-261028',
+    size: '3840x2160',
+    outputFormat: 'jpeg',
+    watermark: false,
+    images: [{ name: 'first.png', bytes: PNG }, { name: 'second.jpg', bytes: JPEG_HEAD }],
+  }, { key: 'k-55', fetch: doFetch })
+  assert.equal(doFetch.calls.length, 1)
+  assert.equal(doFetch.calls[0].url, `${plugin.DEFAULT_BASE_URL}/images/generations`)
+  assert.equal(doFetch.calls[0].init.headers.authorization, 'Bearer k-55')
+  const sent = JSON.parse(doFetch.calls[0].init.body)
+  assert.equal(sent.model, 'dola-seedream-5-5-261028')
+  assert.equal(sent.prompt, 'A wide cinematic mountain lake')
+  assert.equal(sent.size, '3840x2160')
+  assert.equal(sent.output_format, 'jpeg')
+  assert.equal(sent.watermark, false)
+  assert.equal(sent.response_format, 'b64_json')
+  assert.deepEqual(sent.image, [
+    `data:image/png;base64,${PNG.toString('base64')}`,
+    `data:image/jpeg;base64,${JPEG_HEAD.toString('base64')}`,
+  ])
+  assert.equal(made.model, plugin.SEEDREAM_55_MODEL)
+  assert.equal(made.size, '3840x2160')
   assert.equal(made.format, 'jpeg')
 })
 

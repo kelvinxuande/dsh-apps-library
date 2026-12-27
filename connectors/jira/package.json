@@ -1,6 +1,6 @@
 {
   "name": "jira",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Read Jira Cloud issues across pages and add Atlassian Document comments through REST API v3.",
   "type": "module",

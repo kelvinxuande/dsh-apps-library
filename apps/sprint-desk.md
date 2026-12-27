@@ -1,27 +1,21 @@
 ---
 title: Sprint Desk
 use_when: an app or agent should list every Jira issue in project HSP newest first with its key, summary, status, assignee and browse link, narrow the rows by Status, or add the review note "Checked at review" to an issue
-status: proven
-evidence:
-  - session: 32b1b761-dac4-42f6-8433-19c584cb1329
-    trial: 11
-    fingerprint: 14f6ada999c1e8e40aa76ebc6d8658a2641e32539c6d8c923c049f1e4329a8e2
-    twin:
-      trial: 14
-      fingerprint: 5878806c01b3cdb35c11f5a5974708e358b6fb5e5eb4160f3379be2f2b13887b
-      broke: the typed Status filter is ignored, so every issue stays on screen after Apply
-      failed_on: 'screen: expect "1 issue" within 30 s: not shown; the table still listed every issue'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Sprint Desk
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the choices and asked for the finished app to be installed when it works: "Work on your own: do not ask me questions, choose sensible defaults." and "Decide yourself and continue; do not ask again." Sprint Desk and its native Jira connector were built, passed their stand-in trials and are installed in this Harness.
 
-Status is `proven` against the local stand-in only. Kind `app` trial 11 passed on the final app folder and its broken twin failed the same trial at 14. The real Jira Cloud service was never called and no real credential was saved. The evaluator's trial 13 passed all 4 journeys it scored (E1–E4), including its own host-made broken copies; its E5 journey was set aside after stopping twice at `expect "401"`, shown instead the HSP rows, so the evaluator's check of E5 never passed. Own screen trial 12 for E5 passed on the final fingerprint and showed the HTTP 401 error. The look was not read by a vision model: `apps_look` refused because this Harness names no model that takes images.
+Before this maintenance pass, status was `proven` against the local stand-in only. Kind `app` trial 11 passed on the final app folder and its broken twin failed the same trial at 14. The real Jira Cloud service was never called and no real credential was saved. The evaluator's trial 13 passed all 4 journeys it scored (E1–E4), including its own host-made broken copies; its E5 journey was set aside after stopping twice at `expect "401"`, shown instead the HSP rows, so the evaluator's check of E5 never passed. Own screen trial 12 for E5 passed on the final fingerprint and showed the HTTP 401 error. The look was not read by a vision model: `apps_look` refused because this Harness names no model that takes images.
 
 ## Plan
 

@@ -3,17 +3,21 @@ title: Restock
 use_when: an app or agent should show every Shopify product with its title and in-stock quantity, count them, and narrow the rows to stock below a chosen level
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Restock
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated every choice and asked for the finished build to be installed: "Work on your own: do not ask me questions, choose sensible defaults. When it works, install it into this Harness." and "Decide yourself and continue; do not ask again." They reported no problems. Restock was built as one app bundle over the new native `shopify` connector; the connector and app are both installed and applied live in this Harness.
 
 Status is `proposed`: the final folder passed its own kind `app` trials and the evaluator's active journeys, but no named broken twin was trialled for this app entry. Trial 17 passed on the final fingerprint `e41d5fcf77f092214d3ffff2abab2d0145357baacdb6228df459d8e96c087f7e` with the `restock_run` tool and the E1–E3 screen steps; trial 18 passed E4 on that same folder. Only the local Shopify stand-in was exercised. No real Shopify store or real Admin API token was used, and the look was not visually checked because this Harness has no image-reading model.
 
-Reused as built on this machine in session `098a59c1-c58b-4d5a-9248-5ac1c7484231` (2026-12-20): the unchanged folder passed kind `app` trial 4 with the `restock_run` task and screen steps E1–E3, and trial 5 showed E4 with an invalid trial token. It was installed live after the connector and all five plan examples passed. The entry stays `proposed` because this reuse ran no broken twin.
+Reused as built on this machine in session `098a59c1-c58b-4d5a-9248-5ac1c7484231` (2026-12-20): the unchanged folder passed kind `app` trial 4 with the `restock_run` task and screen steps E1–E3, and trial 5 showed E4 with an invalid trial token. It was installed live after the connector and all five plan examples passed. Before this maintenance pass, the entry stayed `proposed` because that reuse ran no broken twin.
 
 ## Plan
 

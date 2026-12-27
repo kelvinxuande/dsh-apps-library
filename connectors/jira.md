@@ -1,22 +1,16 @@
 ---
 title: Jira Cloud issues and comments
 use_when: an app or agent should read every issue in Jira project HSP newest first with status, assignee and browse link, optionally narrowed by Status, or post a plain-text review comment as an ADF document
-status: proven
-evidence:
-  - session: 32b1b761-dac4-42f6-8433-19c584cb1329
-    trial: 8
-    fingerprint: 777b4fe7b2c8fe018eaeb2ed5eec78101582c35a116598afa75111bfd9e138b4
-    twin:
-      trial: 10
-      fingerprint: 7061e5344074033571cabf4f2fb1ace863213094eec379d285a1e5f995f58453
-      broke: pagination stops after the first page; nextPageToken is ignored
-      failed_on: 'expected text in the answer: NO (answered 50 issues, not 137)'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 ---
 
-Verdict: kept. The user delegated the choices and asked for the finished connector to be installed when it works: "Work on your own: do not ask me questions, choose sensible defaults." and "Decide yourself and continue; do not ask again." Jira and Sprint Desk were built, passed their stand-in trials and are installed in this Harness. No real Atlassian account or API token was available: every passing trial used the local stand-in, and the real Jira Cloud service was not checked. Status is `proven` against the stand-in only: trial 8 passed kind `task` on the final folder, fingerprint `777b4fe7b2c8fe018eaeb2ed5eec78101582c35a116598afa75111bfd9e138b4`, and broken twin trial 10 failed the same trial. Kind `app` trial 9 also passed on that same fingerprint, exercising the token form under Plugins.
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for two changes. First, a comment write (`addComment`) is never retried automatically after HTTP 503, even when Jira sends `Retry-After` and whatever the wait length: the error keeps Jira's `errorMessages` and `errors` details and says the comment may or may not have been posted, asking the caller to check the issue and reconcile it before trying again so a comment that was recorded is not posted twice. Read retries are unchanged (429 always; 503 only with a usable named wait), as are HTTP 429 retries for comments. Second, the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template: it collects chunks as bytes and checks the received byte count against the same 20,000-byte limit instead of JavaScript string length, decodes as strict (fatal) UTF-8, and keeps the same 413 message. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
+Verdict: kept. The user delegated the choices and asked for the finished connector to be installed when it works: "Work on your own: do not ask me questions, choose sensible defaults." and "Decide yourself and continue; do not ask again." Jira and Sprint Desk were built, passed their stand-in trials and are installed in this Harness. No real Atlassian account or API token was available: every passing trial used the local stand-in, and the real Jira Cloud service was not checked. Before this maintenance pass, status was `proven` against the stand-in only: trial 8 passed kind `task` on the final folder, fingerprint `777b4fe7b2c8fe018eaeb2ed5eec78101582c35a116598afa75111bfd9e138b4`, and broken twin trial 10 failed the same trial. Kind `app` trial 9 also passed on that same fingerprint, exercising the token form under Plugins.
 
 <!-- brief: written by apps_plan when the user agreed to the plan; edit it through apps_plan -->
 ## Brief
@@ -41,20 +35,20 @@ As found on 2026-12-20, before the build. What the build then proved is under th
 - Send HTTP Basic with the UTF-8 `email:token` on every request. Trim trailing slashes from `baseUrl` but keep any path prefix. Leave the default placeholder only for trials that override it.
 - Search with `POST /rest/api/3/search/jql`, an explicit `fields` list (`summary`, `status`, `assignee`, `created`), `maxResults: 100` and the HSP JQL. Omit `nextPageToken` on the first page and send it unchanged on later pages. Follow it until absent or null, even after a short page. Treat a malformed or repeated token as an error.
 - Normalize each issue to `id`, `key`, `summary`, `status`, `assignee` (display name or `Unassigned`), `created` and an encoded `/browse/KEY` link. Return the complete list sorted newest `created` first with a stable tie-break; never return a partial list from a failed page.
-- Retry only 429 or 503 responses with a valid wait hint, up to three times, waiting at most 60 seconds and resending the identical request. Back off 1, 2, then 4 seconds for a 429 without a hint; do not retry a 503 without a hint or an ambiguous network failure. The trial fixture's first page-two request answers 429 with `Retry-After: 1`, so a fresh stand-in exercises the wait.
-- Add comments with `POST /rest/api/3/issue/{encodeURIComponent(key)}/comment` and an ADF document: `version: 1`, `type: "doc"`, one paragraph of text nodes. Require HTTP 201 and return `id`, `issueKey`, `text` and a readable `message`. A network failure while posting is reported as possibly posted, never blindly retried.
+- For reads, retry only 429 or 503 responses with a valid wait hint, up to three times, waiting at most 60 seconds and resending the identical request. Back off 1, 2, then 4 seconds for a 429 without a hint; do not retry a 503 without a hint or an ambiguous network failure. The trial fixture's first page-two request answers 429 with `Retry-After: 1`, so a fresh stand-in exercises the wait.
+- Add comments with `POST /rest/api/3/issue/{encodeURIComponent(key)}/comment` and an ADF document: `version: 1`, `type: "doc"`, one paragraph of text nodes. Require HTTP 201 and return `id`, `issueKey`, `text` and a readable `message`. A network failure while posting is reported as possibly posted, never blindly retried. A comment write answered with HTTP 503 is never retried either, even when Jira names a `Retry-After` wait: report that the comment may or may not have been posted and keep Jira's error details, so the caller checks the issue and reconciles it before posting again. HTTP 429 on a comment still follows the bounded wait.
 - Expose the `jira` service with `readIssues({ jql })` and `addComment(issueKey, text)` over the same functions as the native tools. Apps call this service and never copy the request code or read the credential.
 
 ## Don't
 
 - Do not use the retired `/rest/api/3/search` endpoint or omit `fields`; without named fields Jira returns only identifiers. The stand-in refuses the old route and returns only ids when fields are omitted, as the API does.
 - Do not stop at a short page or when a first page merely has fewer than 100 rows. The twin's early break returned 50 issues and its trial answered `50 issues in project HSP, newest first.` where `137 issues` was required.
-- Do not send a plain string as the comment body or retry an ambiguous POST on a network error. Do not include the token or its basic-auth encoding in messages, descriptions or output.
+- Do not send a plain string as the comment body or retry an ambiguous POST on a network error or an HTTP 503. Do not include the token or its basic-auth encoding in messages, descriptions or output.
 - Do not let the trial fallback hide a token saved through the form: the user must be able to replace a refused token and see the next call use the replacement. A wrong or missing credential is an error, never an empty issue list.
 
 ## Fallback
 
-- Without a saved token or trial fallback the tools report `NO_TOKEN` before any request; a missing `email` is reported by `NO_EMAIL`. A 401 says `Jira refused the credentials (HTTP 401)` and asks the user to check the email and API token for the Jira connector under Plugins. A bad `baseUrl` or network failure is a readable error naming what to correct.
+- Without a saved token or trial fallback the tools report `NO_TOKEN` before any request; a missing `email` is reported by `NO_EMAIL`. A 401 says `Jira refused the credentials (HTTP 401)` and asks the user to check the email and API token for the Jira connector under Plugins. A bad `baseUrl` or network failure is a readable error naming what to correct. A comment write answered with HTTP 503 fails once without a wait or retry, quotes Jira's details, and asks the user to check the issue and reconcile any recorded comment before trying again.
 - The real Jira Cloud service was never called by a passing trial. To use it, set the connector's `email` to the Atlassian account address and `baseUrl` to the site (or leave a compatible test server there), then save an Atlassian API token in the Jira form under Plugins. The token needs access to project HSP and permission to comment on its issues.
 
 ## Prove it

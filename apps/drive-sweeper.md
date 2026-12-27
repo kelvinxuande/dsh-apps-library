@@ -1,27 +1,21 @@
 ---
 title: Drive Sweeper
 use_when: an app lists the files in one Google Drive folder with size, last-changed date and Drive links, and narrows them by name
-status: proven
-evidence:
-  - session: 25bbc4b8-e7fc-4fce-82a2-656197b7b5f5
-    trial: 1
-    fingerprint: be7c143ee70df9ce973610494d43d71703090b3ad157767ac228af96e2397bd9
-    twin:
-      trial: 4
-      fingerprint: c1d3cc664a8efca62460dc5800deee47cf8a34db1e136bf558a0171c0939cc1b
-      broke: nextPageToken is ignored, so the read stops after the first page
-      failed_on: 'the screen failed at "expect "12 files" within 30 s": not shown within 30 s'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Drive Sweeper
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the remaining decisions and asked not to be questioned again: "Decide yourself and continue; do not ask again." They asked for the app to be installed into this Harness when it works and reported no problems with the result. The app was built, trialled against a local Drive stand-in, passed the evaluator's journeys and was installed. It has not been tried against Google Drive itself because no real token was saved. On a later request for the same app (session `3e65d8f5-2b1e-4d13-a008-a65c341c975a`), the existing bundle was reused as it stands, trialled again here and installed; the user again delegated the decisions and asked not to be asked again.
 
-Status is `proven` against the stand-in only: trial 1 passed on the folder as it is, and broken twin trial 4 failed the same trial as it should. The real service is untested.
+Before this maintenance pass, status was `proven` against the stand-in only: trial 1 passed on the folder as it is, and broken twin trial 4 failed the same trial as it should. The real service is untested.
 
 ## Plan
 

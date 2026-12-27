@@ -460,8 +460,16 @@ export async function handle(req, res, config = Config({}), deps = {}) {
   const reply = (status, body) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) }
   try {
     if (req.method !== 'POST') return reply(405, { error: 'use POST' })
-    let body = ''
-    for await (const chunk of req) { body += chunk; if (body.length > 2_000_000) return reply(413, { error: 'the request is too large' }) }
+    // dsh-apps request reader v2
+    const parts = []
+    let received = 0
+    for await (const chunk of req) {
+      const bytes = Buffer.from(chunk)
+      received += bytes.length
+      if (received > 2_000_000) return reply(413, { error: 'the request is too large' })
+      parts.push(bytes)
+    }
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
     let sent
     try { sent = JSON.parse(body || '{}') } catch { return reply(400, { error: 'Send a JSON object with the Status to filter by.' }) }
     if (sent === null || typeof sent !== 'object' || Array.isArray(sent)) return reply(400, { error: 'Send a JSON object with the Status to filter by.' })

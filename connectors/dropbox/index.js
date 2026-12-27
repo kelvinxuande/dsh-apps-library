@@ -527,8 +527,16 @@ export function credentialRoute(ctx) {
         return reply(200, { saved: false })
       }
       if (req.method !== 'POST') return reply(405, { error: 'use GET, POST or DELETE' })
-      let body = ''
-      for await (const chunk of req) { body += chunk; if (body.length > 20_000) return reply(413, { error: 'the token is too long' }) }
+      // dsh-apps request reader v2
+      const parts = []
+      let received = 0
+      for await (const chunk of req) {
+        const bytes = Buffer.from(chunk)
+        received += bytes.length
+        if (received > 20_000) return reply(413, { error: 'the token is too long' })
+        parts.push(bytes)
+      }
+      const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
       const value = String(JSON.parse(body || '{}').value ?? '').trim()
       if (!value) return reply(400, { error: 'Enter the access token first.' })
       if (/[\r\n]/.test(value)) return reply(400, { error: 'The access token must be on one line.' })

@@ -363,6 +363,42 @@ test('a rate-limited comment is retried with the same ADF body; an ambiguous net
   assert.deepEqual(b.waits, [])
 })
 
+test('a 503 on a comment is never retried, with or without Retry-After, and asks the caller to reconcile the issue first', async () => {
+  const cases = [
+    ['a named wait', { 'retry-after': '2' }],
+    ['no wait hint', {}],
+    ['a zero wait', { 'retry-after': '0' }],
+    ['a wait longer than the limit', { 'retry-after': '3600' }],
+    ['an HTTP-date wait', { 'retry-after': 'Sun, 27 Dec 2026 18:30:00 GMT' }],
+  ]
+  for (const [label, headers] of cases) {
+    const { fetch, calls } = recorder(() => json(503, {
+      errorMessages: ['Service temporarily unavailable while saving the comment'],
+      errors: { comment: 'The comment may already be stored' },
+    }, headers))
+    const { waits, sleep } = noSleep()
+    await assert.rejects(plugin.addComment(CONFIG, 'HSP-137', 'Checked at review', { fetch, sleep }), error => {
+      assert.equal(error instanceof plugin.JiraError, true, label)
+      assert.equal(error.name, 'JiraError', label)
+      assert.equal(error.status, 503, label)
+      assert.match(error.message, /Jira answered HTTP 503 while adding a comment to HSP-137\./, label)
+      assert.match(error.message, /may or may not have been posted/, label)
+      assert.match(error.message, /check the issue/, label)
+      assert.match(error.message, /reconcile/, label)
+      assert.match(error.message, /before trying again/, label)
+      assert.match(error.message, /posted twice/, label)
+      assert.ok(error.message.includes('Jira said: Service temporarily unavailable while saving the comment comment: The comment may already be stored'), `${label}: ${error.message}`)
+      assert.equal(error.message.includes('was not posted'), false, label)
+      assert.equal(error.message.includes(TOKEN), false, label)
+      return true
+    })
+    assert.equal(calls.length, 1, `${label}: the POST must be sent exactly once`)
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].url, BASE + '/rest/api/3/issue/HSP-137/comment')
+    assert.deepEqual(waits, [], `${label}: nothing may be slept or retried`)
+  }
+})
+
 test('the service reads the saved token at each call and uses the same operations as the tools', async () => {
   const credentials = store()
   credentials.kept.set(plugin.CREDENTIAL, 'first-saved-token')

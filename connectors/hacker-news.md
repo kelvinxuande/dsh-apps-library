@@ -3,8 +3,10 @@ title: Hacker News
 use_when: an app or agent needs the latest Show HN stories or one Hacker News item through the public Firebase API v0
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 ---
+
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` so normalized items expose the two relationship fields a caller needs to read top-level comments safely. `kids` is present as an array only when the raw official item has a `kids` array: positive whole ids, official order, no repeats, an empty array preserved, malformed entries dropped. `parent` is present only when the raw item has a positive whole parent id. Both tools' renderers and descriptions name the fields. No new requests, settings, credentials or failure semantics were added. The trial records below were for version `0.1.0` at an older fingerprint; they are history only and do not prove this version. The brief is unchanged. This maintenance pass ran only the folder's own unit tests (11 passing); it ran no `apps_trial`, no broken twin, no real-service check, no install, no profile change and no commit. Status remains `proposed` and the frontmatter carries no new evidence.
 
 Proposed: the connector passed its stand-in trials and its broken twin failed, but the entry was written without a broken-twin fingerprint to put under `evidence`. A later read-only trial did reach the real service at the default `baseUrl`, but no broken twin was run on this folder for that check. Promote it to `proven` only after a passing trial of this folder and its twin are recorded together. Keep the agreed brief below.
 
@@ -26,14 +28,15 @@ As found on 2026-12-20, before the build. What the build then proved is under th
 - Register the `hackerNews` service with `showStories(options)` (all listed stories, or the first `limit`) and `getItem(id)`. Expose `hacker_news_show_stories` with an optional integer `limit` (omit it for every listed story; one to 200 when given) and `hacker_news_get_item` with a required integer `id`.
 - Keep `baseUrl` as the only setting, defaulting to `https://hacker-news.firebaseio.com/v0`. Trim trailing slashes and append `/showstories.json` or `/item/<id>.json`. Validate the address when called, not only when configured.
 - Read with plain unauthenticated GET requests. Fetch items with bounded concurrency (eight at a time). Report a non-2xx status, network failure, non-JSON body or wrongly shaped reply as an error naming the operation.
-- Normalize each item to `id`, `type`, `title`, `url`, `text`, `by`, `time`, `score`, `descendants`, `dead`, `deleted`. An unknown id is `null`: skip it within a list, answer `{ found: false }` for the single-item tool. Keep dead and deleted items with their flags so the caller decides.
-- Give the Show HN list renderer the count, then each story's id, title, points, comment count, link and flags. Give the single-item renderer the title, score and comment count of a found item. Leaving out `limit` returns every listed story, not a silently truncated first page.
+- Normalize each item to `id`, `type`, `title`, `url`, `text`, `by`, `time`, `score`, `descendants`, `dead`, `deleted`. Also expose `parent` when the raw item has a positive whole parent id, and `kids` when the raw item has a `kids` array: keep positive whole ids in official order without repeats, preserve an official empty array as `[]`, drop malformed entries, and omit the field when the raw value is missing or not an array. An unknown id is `null`: skip it within a list, answer `{ found: false }` for the single-item tool. Keep dead and deleted items with their flags so the caller decides.
+- Give the Show HN list renderer the count, then each story's id, title, points, comment count, link, flags, and `parent` and non-empty `kids` when present. Give the single-item renderer the title, score and comment count of a found item, plus its type line, `parent` and non-empty `kids` when present. Name `kids` and `parent` in both tools' descriptions. Leaving out `limit` returns every listed story, not a silently truncated first page. The connector only exposes these ids; callers fetch any comments themselves through `getItem`.
 
 ## Don't
 
 - Do not discard dead, deleted, text-only or low-scoring stories here: the connector returns the facts; the digest applies its own day, liveness and ranking rules.
 - Do not answer a failed item fetch as an empty list or a missing item. Abort the list with the reason, and do not send a credential: the API is public.
 - Do not raise the item fan-out to one request per id at once: a full Show HN list can hold 200 ids.
+- Do not turn malformed `kids` entries into lookups, reorder or duplicate ids, or report an absent/malformed `kids` as an empty array; only an official array is exposed, normalized. Do not treat `parent` as valid unless it is a positive whole number. Do not fetch comment or reply items on the connector's own initiative, and do not change the existing error semantics for missing relationship fields: they are simply omitted.
 
 ## Fallback
 
@@ -49,4 +52,5 @@ As found on 2026-12-20, before the build. What the build then proved is under th
 - Real-service read-only check: trial 7, kind `task`, ran this folder with no `settings` and the default `baseUrl`. `hacker_news_get_item` called the public Firebase API for item 8863 and returned "My YC app: Dropbox - Throw away your USB drive", score 104. Passed on the same fingerprint; this was a single-item lookup, not a digest run.
 - At handover the user kept the reused connector and delegated the decision with "Decide yourself and continue; do not ask again." It remains installed and enabled in this Harness.
 - Broken twin: a copy beside the connector whose single-item URL used `id + 1`, with its tests removed. The same get-item trial after the passing trial called the tool but failed 0/3 on the expected item text. The twin was deleted and never installed.
-- Bundle tests: nine passing, covering URL construction, normalization, bounded list reads, missing and flagged items, single-item null handling and malformed replies.
+- The records above were made on version `0.1.0` at its earlier fingerprint and describe the output then; they are not trial evidence for `0.1.1`.
+- Bundle tests: eleven passing, covering URL construction, normalization, bounded list reads, missing and flagged items, single-item null handling, malformed replies, exposing `parent` and normalized `kids` on stories and comments, preserving an empty `kids` array, omitting malformed non-array `kids`, rendering `parent` and non-empty `kids`, and tool-description wording. Only these unit tests ran in the maintenance pass; no new trials, real-service calls or installs were performed.

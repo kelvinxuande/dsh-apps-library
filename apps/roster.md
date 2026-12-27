@@ -3,17 +3,21 @@ title: Roster
 use_when: an app or agent should show every person on a Google Sheet's Roster tab with their team, hours, cost exactly as the sheet formats it and manager, count them, and write a live SUM formula into Roster!I1
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Roster
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the remaining choices and asked not to be questioned again: "Work on your own: do not ask me questions, choose sensible defaults." and "Decide yourself and continue; do not ask again." Roster was built as one app bundle, trialled against a local Google Sheets stand-in, and installed and applied live in this Harness. The user was not asked again at hand-over.
 
 Reused as built on a later request for the same app. That build planned `reuse: true` for the library bundle, passed `apps_check` (all 24 unit tests) and fresh kind `app` trials against a local stand-in on the unchanged fingerprint below, then installed it; `plugin_manager` reported `application: "applied"`. No bundle file changed and its version stays 0.1.0.
 
-Status is `proposed`: the final folder passed its own kind `app` trials for E1–E5 and the evaluator's active journeys, but no named broken twin was trialled for this entry. Only the local stand-in was exercised; no real Google Sheets call was made because no real OAuth token was saved. The rendered look was not visually checked because this Harness's model takes no images and names no model to read them for `apps_look`.
+Before this maintenance pass, status was `proposed`: the final folder passed its own kind `app` trials for E1–E5 and the evaluator's active journeys, but no named broken twin was trialled for this entry. Only the local stand-in was exercised; no real Google Sheets call was made because no real OAuth token was saved. The rendered look was not visually checked because this Harness's model takes no images and names no model to read them for `apps_look`.
 
 ## Plan
 

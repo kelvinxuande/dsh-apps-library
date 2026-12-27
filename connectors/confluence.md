@@ -1,22 +1,16 @@
 ---
 title: Confluence Cloud pages and publishing
 use_when: an app or agent should list every visible page in a Confluence Cloud space with a link, publish a page titled from input with the fixed paragraph Drafted by Release Notes, or read one page's storage XHTML body
-status: proven
-evidence:
-  - session: 01ac35a8-d75a-49f3-b320-350ce3c4d5ae
-    trial: 2
-    fingerprint: ea6f0b59565dfbcf78f4a9656986382074b198cb6ed7c3dca19fa8861c046790
-    twin:
-      trial: 21
-      fingerprint: 7813209d1424038ec88151ef923f46f1fa5f280b9030381c8c2eeef64bd8403a
-      broke: the single-page read omits the body-format=storage query, so Confluence returns metadata without the storage body
-      failed_on: 'expected text in the answer: NO; confluence_get_page returned page 10101 without its storage-format body'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-21
+checked: 2026-12-27
 ---
 
-Proven against the local stand-in only: no real Confluence Cloud call was made. The connector is installed as `confluence` 0.1.0, after passing stand-in trials, its `app` form trials, and the broken-twin trial recorded above. Release Notes uses its `confluence` service.
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
+The earlier build was proven against the local stand-in only: no real Confluence Cloud call was made. It was installed as `confluence` 0.1.0, after passing stand-in trials, its `app` form trials, and the broken-twin trial recorded above. Release Notes uses its `confluence` service.
 
 Reused unchanged and re-installed in this Harness on 2026-12-21 (session `session-6c1ecab9-f7f9-4c5e-a3c1-ab2868d3b0b7`) after fresh trials against the local stand-in on the same fingerprint, `ea6f0b59565dfbcf78f4a9656986382074b198cb6ed7c3dca19fa8861c046790`. No bundle file changed and `plugin_manager` reported `application: applied`. The earlier session's run records named above are not on this machine; this reuse is backed by the new run records listed under *Prove it*, not by that earlier record. No real Confluence Cloud call was made in this session.
 

@@ -1,6 +1,6 @@
 {
   "name": "microsoft-graph",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "List OneDrive files and upload a file to Handovers through Microsoft Graph.",
   "type": "module",

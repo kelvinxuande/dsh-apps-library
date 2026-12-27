@@ -1,6 +1,6 @@
 {
   "name": "sprint-desk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Review Jira issues in project HSP, filter them by status and add a review note.",
   "type": "module",

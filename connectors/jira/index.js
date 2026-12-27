@@ -172,13 +172,18 @@ function failureFor(status, payload, raw, { token, action, issueKey }) {
     if (issueKey) return new JiraError(`Jira rejected the comment as invalid (HTTP 400) while ${action}. Check the comment text.${said}`, { status })
     return new JiraError(`Jira rejected the search as invalid (HTTP 400) while ${action}. Check the JQL in the \`jql\` argument.${said}`, { status })
   }
+  if (status === 503 && issueKey) {
+    return new JiraError(`Jira answered HTTP 503 while ${action}. The comment may or may not have been posted; check the issue to reconcile it before trying again, so a comment that was recorded is not posted twice.${said}`, { status })
+  }
   return new JiraError(`Jira answered HTTP ${status} while ${action}.${said}`, { status })
 }
 
 /**
  * Send one JSON request and return the successful reply. A 429 is retried after Retry-After
- * (or 1, 2, 4 seconds when Jira names no wait); a 503 is retried only when it names a wait.
- * Each retry repeats the same method, address and body, at most MAX_RETRIES times.
+ * (or 1, 2, 4 seconds when Jira names no wait). For reads, a 503 is retried only when it
+ * names a wait. A comment write is never retried after a 503, even when it names a wait,
+ * because Jira may already have recorded the comment. Each retry repeats the same method,
+ * address and body, at most MAX_RETRIES times.
  */
 async function requestJson(url, init, { token, action, issueKey, baseUrl, deps = {} }) {
   const fetchImpl = deps.fetch ?? deps.fetchImpl ?? globalThis.fetch
@@ -203,6 +208,10 @@ async function requestJson(url, init, { token, action, issueKey, baseUrl, deps =
     if (raw !== '') { try { payload = JSON.parse(raw) } catch { /* not JSON */ } }
 
     const status = response.status
+    // A 503 on a comment write is ambiguous: Jira may have recorded the comment before it
+    // failed. Never repeat the POST automatically, with or without Retry-After; report it so
+    // the caller can check the issue and reconcile it first.
+    if (status === 503 && issueKey) throw failureFor(status, payload, raw, { token, action, issueKey })
     if (status === 429 || status === 503) {
       const hint = retryAfterSeconds(response.headers?.get?.('retry-after'), now())
       let wait
@@ -329,8 +338,9 @@ export function commentDocument(text) {
 
 /**
  * Post one comment to a Jira issue. The body is an Atlassian Document Format document, never a
- * plain string. A 429/503 refusal with a wait is retried as a refused request; an ambiguous
- * network failure is not retried, because Jira may already have recorded the comment.
+ * plain string. A 429 refusal is retried after a bounded wait. An HTTP 503 and an ambiguous
+ * network failure are not retried, because Jira may already have recorded the comment; the
+ * error asks the caller to check the issue and reconcile it before posting again.
  */
 export async function addComment(config = {}, issueKey, text, deps = {}) {
   const { email, token } = credentialsOf(config)
@@ -398,8 +408,16 @@ export function credentialRoute(ctx) {
         return reply(200, { saved: false })
       }
       if (req.method !== 'POST') return reply(405, { error: 'use GET, POST or DELETE' })
-      let body = ''
-      for await (const chunk of req) { body += chunk; if (body.length > 20_000) return reply(413, { error: 'the key is too long' }) }
+      // dsh-apps request reader v2
+      const parts = []
+      let received = 0
+      for await (const chunk of req) {
+        const bytes = Buffer.from(chunk)
+        received += bytes.length
+        if (received > 20_000) return reply(413, { error: 'the key is too long' })
+        parts.push(bytes)
+      }
+      const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
       const value = String(JSON.parse(body || '{}').value ?? '').trim()
       if (!value) return reply(400, { error: 'Enter the API token first.' })
       await store.set(CREDENTIAL, value)

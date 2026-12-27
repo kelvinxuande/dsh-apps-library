@@ -1,26 +1,21 @@
 ---
 title: Receipt Filer
 use_when: an app or agent should list the unread Gmail messages that carry attachments, newest first, with sender, subject and arrival time, or show the count and empty state
-status: proven
-evidence:
-  - session: session-e6ca4570-f118-484c-bf48-596f3934227a
-    trial: 2
-    fingerprint: 23160adc19ec9287df49d0bf99433b4a93bd5580e5c8cd8ade0a8d9c4677ee5f
-    twin:
-      trial: 7
-      fingerprint: 3cf2a7957c6ad29cc0b240c67c0150661234fbcf6c9b6c239a5fa5a95be5d747
-      broke: the list stops after the first page and never follows nextPageToken
-      failed_on: 'expected text in the answer: NO; screen: expect "12 receipts": not shown within 10 s (only the first five rows were shown)'
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-21
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Receipt Filer
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` field was removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the choices and asked not to be questioned again: "Decide yourself and continue; do not ask again." Receipt Filer 0.1.0 was reused as it stands in the library, trialled again against a local Gmail-shaped stand-in, and installed with `plugin_manager` (`application: applied`). The user was not asked again at hand-over.
 
-Status is `proven` against the local stand-in: the folder passed its own kind `app` trials for E1–E5, and its named broken twin (trial 7) loaded and failed the same E1 trial because it returned only the first page. No real Gmail call was made because no real OAuth token was available. The rendered look was not visually checked because this Harness's model takes no images.
+Before this maintenance pass, status was `proven` against the local stand-in: the folder passed its own kind `app` trials for E1–E5, and its named broken twin (trial 7) loaded and failed the same E1 trial because it returned only the first page. No real Gmail call was made because no real OAuth token was available. The rendered look was not visually checked because this Harness's model takes no images.
 
 ## Plan
 

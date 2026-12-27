@@ -1,27 +1,21 @@
 ---
 title: Issue Triage
 use_when: an app shows every open issue in acme/widgets, newest first, with a count and a label filter
-status: proven
-evidence:
-  - session: 60597886-fc7e-4fe8-87fb-ab4f1f58a380
-    trial: 2
-    fingerprint: d0c80f077543b6ea033dcdbc7c012529622dd3854d00c4cded49be0e6bd3144a
-    twin:
-      trial: 4
-      fingerprint: 29d61e36dd47f19c2cd6e494e501e34b5eeb6e9d4917900808c0d7cd1799179e
-      broke: pagination stops after the first page; the Link header's rel="next" is ignored
-      failed_on: 'expected text in the answer: NO'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Issue Triage
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the remaining decisions and asked not to be questioned again: "Decide yourself and continue; do not ask again." The user reported no problems. The app was built, trialled against a local stand-in, passed the evaluator's journeys and was installed. In a later session the unchanged bundle was reused as it is, trialled again against the stand-in and installed into that Harness. It has not been tried against GitHub itself because no token was saved.
 
-Status is `proven` against the stand-in only: trial 2 passed on the folder as it is, and broken twin trial 4 failed the same trial as it should. The later session's app trial 1 and task trial 2 passed on the same fingerprint. The real service is untested.
+Before this maintenance pass, status was `proven` against the stand-in only: trial 2 passed on the folder as it is, and broken twin trial 4 failed the same trial as it should. The later session's app trial 1 and task trial 2 passed on the same fingerprint. The real service is untested.
 
 <!-- brief: written by apps_plan when the user agreed to the plan; edit it through apps_plan -->
 ## Brief

@@ -1,22 +1,16 @@
 ---
 title: Airtable Stock records
 use_when: an app needs Airtable Web API list records, read-only
-status: proven
-evidence:
-  - session: df53ab4d-d564-411b-8d91-f255f38546e4
-    trial: 1
-    fingerprint: 0ab22199dd8ccb33e659a4b47eabe3b710d1a61ff3c2451d2867ef18ff423712
-    twin:
-      trial: 18
-      fingerprint: c8c9ec88b89153f1d751eaba74dc04672d28dc02644c1571ee38eb3419255115
-      broke: pagination stops after the first page; the second page is never fetched
-      failed_on: 'expected text in the answer: NO (answered 30 records and one page, Part 030 instead of Part 137)'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-21
+checked: 2026-12-27
 ---
 
-Verdict: kept. The user delegated the choices: "Decide yourself and continue; do not ask again." The Airtable connector and Inventory were built, passed their stand-in trials and are installed in this Harness. No real Airtable account or personal access token was available, so every passing trial used the local stand-in and the real service was not checked. Status is `proven` against the stand-in only: kind `task` trial 1 passed on the final connector folder, fingerprint `0ab22199dd8ccb33e659a4b47eabe3b710d1a61ff3c2451d2867ef18ff423712`, and broken-twin trial 18 failed the same task on the copy that stops after the first page. Kind `app` trial 3 also passed on the same connector fingerprint, saving a test token through the connector's own form under Plugins.
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
+Verdict: kept. The user delegated the choices: "Decide yourself and continue; do not ask again." The Airtable connector and Inventory were built, passed their stand-in trials and are installed in this Harness. No real Airtable account or personal access token was available, so every passing trial used the local stand-in and the real service was not checked. Before this maintenance pass, status was `proven` against the stand-in only: kind `task` trial 1 passed on the final connector folder, fingerprint `0ab22199dd8ccb33e659a4b47eabe3b710d1a61ff3c2451d2867ef18ff423712`, and broken-twin trial 18 failed the same task on the copy that stops after the first page. Kind `app` trial 3 also passed on the same connector fingerprint, saving a test token through the connector's own form under Plugins.
 
 Reused for Inventory on 2026-12-21 and re-proved on this Harness in session `511e4534-f47a-45b0-b815-abb0ba7f7191` against the same stand-in. The folder and fingerprint were unchanged. Only the stand-in answered; the real service was again not checked.
 

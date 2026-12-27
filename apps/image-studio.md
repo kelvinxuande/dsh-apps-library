@@ -3,15 +3,19 @@ title: Image Studio
 use_when: generate images from a prompt and up to 10 optional reference images through BytePlus ModelArk, see the returned image and its size, and download it
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Image Studio
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.2.0` was bumped to `0.2.1` for one change (in both request-body readers, for generating and for downloading): the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.2.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept, recorded with `apps_verdict`. Asked whether to keep what was built, the user answered `Decide yourself and continue; do not ask again.` The delegated decision is to keep the working app and its connector installed; the user reported no problem. Image Studio was built and installed with `plugin_manager install_bundle` in session `218a4dc5-a663-470a-8f2a-84d166a7157e` (`application: "applied"`, enabled, version 0.1.0). In session `0a4aae83-5b6e-45b1-b6fc-2df285160d2b` the same library folder was reused as built, trialled again against the local stand-in on its unchanged fingerprint, and installed here with `plugin_manager install_bundle` (`application: "applied"`, enabled, version 0.1.0).
 
-Status is `proposed`: there is no named broken twin for the app. It is built on the proven `modelark` connector, which is installed and live. The screen's appearance was not visually reviewed because this Harness has no image-reading model; in the reuse session `apps_look` and `read_image` both refused for that reason.
+Before this maintenance pass, status was `proposed`: there was no named broken twin for the app. It was built on the `modelark` connector as it stood then; that connector also changed in this pass and is no longer recorded as proven. The screen's appearance was not visually reviewed because this Harness has no image-reading model; in the reuse session `apps_look` and `read_image` both refused for that reason.
 
 ## Plan
 

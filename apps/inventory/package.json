@@ -1,6 +1,6 @@
 {
   "name": "inventory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "See every part in the Stock table of your Airtable base, with how many parts are shown and how many are out of stock.",
   "type": "module",

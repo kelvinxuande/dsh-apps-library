@@ -277,24 +277,135 @@ test('uploads 995385 bytes in exactly four sequential fragments and returns the 
   assert.deepEqual(rt.sleeps, [])
 })
 
-test('uses the completed driveItem name when rename resolves a conflict, and falls back on an empty final reply', async () => {
-  const rename = runtime()
-  rename.fetchImpl = async (url, init) => {
-    rename.calls.push({ url: String(url), init })
-    if (rename.calls.length === 1) return json(200, { uploadUrl: 'https://upload.example.test/session/rename' })
+/** Run a 1024-byte upload whose final PUT is answered by `finalReply`. */
+const uploadWithFinalReply = async (finalReply, { bytes = Buffer.alloc(1024, 1), name = 'notes.txt' } = {}) => {
+  const rt = runtime()
+  rt.fetchImpl = async (url, init = {}) => {
+    rt.calls.push({ url: String(url), init })
+    if (rt.calls.length === 1) return json(200, { uploadUrl: 'https://upload.example.test/session/final' })
+    return finalReply(rt.calls.length)
+  }
+  const outcome = await plugin.uploadFile(config({ baseUrl: 'https://graph.example.test' }), { name, bytes }, rt).then(value => ({ value }), error => ({ error }))
+  return { ...outcome, rt }
+}
+
+const assertUnconfirmed = (error, { action, status }) => {
+  assert.equal(error instanceof plugin.GraphError, true)
+  assert.equal(error.name, 'GraphError')
+  assert.equal(error.status, status)
+  assert.match(error.message, /upload unconfirmed/)
+  assert.match(error.message, /upload is unconfirmed/)
+  assert.match(error.message, /check the Handovers folder in OneDrive before uploading again/)
+  assert.ok(error.message.includes(action), `expected the action to describe "${action}": ${error.message}`)
+  assert.equal(error.message.includes(TOKEN), false)
+}
+
+test('uses the completed driveItem name and size when rename resolves a conflict', async () => {
+  const rt = runtime()
+  rt.fetchImpl = async (url, init) => {
+    rt.calls.push({ url: String(url), init })
+    if (rt.calls.length === 1) return json(200, { uploadUrl: 'https://upload.example.test/session/rename' })
     return json(201, driveItem('notes 1.txt', 1024, 'renamed'))
   }
-  const renamed = await plugin.uploadFile(config({ baseUrl: GRAPH }), { name: 'notes.txt', bytes: Buffer.alloc(1024, 1) }, rename)
-  assert.equal(renamed.message, 'Uploaded notes 1.txt, 1024 bytes')
+  const renamed = await plugin.uploadFile(config({ baseUrl: GRAPH }), { name: 'notes.txt', bytes: Buffer.alloc(1024, 1) }, rt)
+  assert.deepEqual(renamed, { name: 'notes 1.txt', size: 1024, id: 'renamed', message: 'Uploaded notes 1.txt, 1024 bytes' })
+  assert.equal(rt.calls.length, 2)
+  assert.deepEqual(rt.sleeps, [])
+})
 
-  const empty = runtime()
-  empty.fetchImpl = async (url, init) => {
-    empty.calls.push({ url: String(url), init })
-    if (empty.calls.length === 1) return json(200, { uploadUrl: 'https://upload.example.test/session/empty' })
-    return new Response('', { status: 200 })
+test('rejects an empty, null, non-object or malformed final reply as unconfirmed, without retrying or restarting the upload', async () => {
+  const replies = [
+    ['an empty body', () => new Response('', { status: 200 })],
+    ['a whitespace body', () => new Response('  \n', { status: 200, headers: { 'content-type': 'application/json' } })],
+    ['JSON null', () => json(200, null)],
+    ['a JSON string', () => json(200, 'Uploaded notes.txt')],
+    ['a JSON array', () => json(201, [driveItem('notes.txt', 1024, 'array')])],
+    ['a truncated object', () => new Response('{"name":"notes.txt","size":', { status: 201, headers: { 'content-type': 'application/json' } })],
+    ['an unreadable body', () => ({ status: 200, text: async () => { throw new Error('the stream broke') } })],
+  ]
+  for (const [label, reply] of replies) {
+    const { value, error, rt } = await uploadWithFinalReply(() => reply())
+    assert.equal(value, undefined, `${label} must not be reported as uploaded`)
+    assertUnconfirmed(error, { action: 'uploading notes.txt to Handovers, bytes 0-1023 of 1024', status: reply().status })
+    assert.match(error.message, /could not be read as the completed file|valid file name/, label)
+    assert.equal(rt.calls.length, 2, `${label} must not be retried or restart the session`)
+    assert.equal(rt.calls[0].init.method, 'POST')
+    assert.equal(rt.calls[1].init.method, 'PUT')
+    assert.deepEqual(rt.sleeps, [], label)
   }
-  const fallback = await plugin.uploadFile(config({ baseUrl: GRAPH }), { name: 'notes.txt', bytes: Buffer.alloc(1024, 1) }, empty)
-  assert.equal(fallback.message, 'Uploaded notes.txt, 1024 bytes')
+})
+
+test('rejects a final reply without a usable returned file name as unconfirmed', async () => {
+  const items = [
+    ['a missing name', { id: 'x', size: 1024 }],
+    ['an empty name', { id: 'x', name: '', size: 1024 }],
+    ['a whitespace name', { id: 'x', name: '   ', size: 1024 }],
+    ['a non-string name', { id: 'x', name: 42, size: 1024 }],
+    ['a null name', { id: 'x', name: null, size: 1024 }],
+  ]
+  for (const status of [200, 201]) {
+    for (const [label, item] of items) {
+      const { value, error, rt } = await uploadWithFinalReply(() => json(status, item))
+      assert.equal(value, undefined, label)
+      assertUnconfirmed(error, { action: 'uploading notes.txt to Handovers, bytes 0-1023 of 1024', status })
+      assert.match(error.message, /did not include a valid file name/, label)
+      assert.equal(rt.calls.length, 2, label)
+      assert.deepEqual(rt.sleeps, [], label)
+    }
+  }
+})
+
+test('rejects a final reply without a non-negative integer returned size as unconfirmed', async () => {
+  const items = [
+    ['a missing size', { id: 'x', name: 'notes.txt' }],
+    ['a null size', { id: 'x', name: 'notes.txt', size: null }],
+    ['a string size', { id: 'x', name: 'notes.txt', size: '1024' }],
+    ['a fractional size', { id: 'x', name: 'notes.txt', size: 1024.5 }],
+    ['a negative size', { id: 'x', name: 'notes.txt', size: -1 }],
+    ['a non-numeric size', { id: 'x', name: 'notes.txt', size: true }],
+  ]
+  for (const status of [200, 201]) {
+    for (const [label, item] of items) {
+      const { value, error, rt } = await uploadWithFinalReply(() => json(status, item))
+      assert.equal(value, undefined, label)
+      assertUnconfirmed(error, { action: 'uploading notes.txt to Handovers, bytes 0-1023 of 1024', status })
+      assert.match(error.message, /returned notes\.txt did not include a valid file size|final reply for notes\.txt did not include a valid file size/, label)
+      assert.doesNotMatch(error.message, /did not include a valid file name/, label)
+      assert.equal(rt.calls.length, 2, label)
+      assert.deepEqual(rt.sleeps, [], label)
+    }
+  }
+})
+
+test('rejects a final reply whose returned size differs from the bytes sent, as unconfirmed', async () => {
+  for (const [status, reported] of [[200, 1023], [201, 1025], [200, 0], [201, 2048]]) {
+    const { value, error, rt } = await uploadWithFinalReply(() => json(status, driveItem('notes.txt', reported, 'uploaded')))
+    assert.equal(value, undefined, `reported size ${reported} must not be accepted for 1024 bytes sent`)
+    assertUnconfirmed(error, { action: 'uploading notes.txt to Handovers, bytes 0-1023 of 1024', status })
+    assert.ok(error.message.includes(`it reported notes.txt as ${reported} bytes, but 1024 bytes were sent`), error.message)
+    assert.doesNotMatch(error.message, /did not include a valid file/)
+    assert.equal(rt.calls.length, 2)
+    assert.equal(rt.calls[1].init.headers['Content-Range'], 'bytes 0-1023/1024')
+    assert.deepEqual(rt.sleeps, [])
+  }
+
+  // The returned name is kept even when the size is wrong, so the warning points at the right file.
+  const renamed = await uploadWithFinalReply(() => json(200, driveItem('notes 1.txt', 1023, 'renamed')))
+  assert.equal(renamed.value, undefined)
+  assert.match(renamed.error.message, /reported notes 1\.txt as 1023 bytes, but 1024 bytes were sent/)
+})
+
+test('accepts a confirmed zero-byte upload whose completed driveItem reports size 0', async () => {
+  const { value, error, rt } = await uploadWithFinalReply(
+    () => json(201, driveItem('empty.txt', 0, 'uploaded-empty')),
+    { name: 'empty.txt', bytes: Buffer.alloc(0) },
+  )
+  assert.equal(error, undefined)
+  assert.deepEqual(value, { name: 'empty.txt', size: 0, id: 'uploaded-empty', message: 'Uploaded empty.txt, 0 bytes' })
+  assert.equal(rt.calls.length, 2)
+  assert.deepEqual(rt.calls[1].init.headers, { 'Content-Range': 'bytes 0-0/0', 'Content-Length': '0' })
+  assert.equal(rt.calls[1].init.body.length, 0)
+  assert.deepEqual(rt.sleeps, [])
 })
 
 test('retries the same fragment after a 429 without advancing the offset', async () => {

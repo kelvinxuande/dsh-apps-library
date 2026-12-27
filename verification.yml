@@ -1,0 +1,107 @@
+version: 1
+# Independent screen cases are versioned in the builder. Each twin replaces
+# one unique expression in an isolated copy and must fail the named assertion.
+bundles:
+  airtable:
+    operations: [list_stock]
+    twin: ["if (page.offset !== undefined)", "if (false)", "260 parts"]
+  confluence:
+    operations: [list_pages, get_page, create_page]
+    twin: ["if (!nextRaw) break", "break", "148 pages"]
+  dropbox:
+    operations: [list_folder, upload_file]
+    twin: ["if (!parsed.has_more) break", "break", "205 files"]
+  hacker-news:
+    operations: [list_stories, get_item]
+    twin: ["return items.filter(item => item !== null)", "return items.filter(item => item !== null).slice(0, 5)", "20 posts"]
+  jira:
+    operations: [search_issues, add_comment]
+    twin: ["if (next === undefined || next === null) break", "break", "173 issues"]
+  microsoft-graph:
+    operations: [list_files, upload_file]
+    twin: ["const reportedSize = item.size", "const reportedSize = item.size + 1", "Uploaded sample.png, 463 bytes"]
+  modelark:
+    operations: [generate_image]
+    twin: ["size: returnedSize,", "size: '1x1',", "2048x2048"]
+  notion:
+    operations: [count_tasks]
+    twin: ["if (!payload.has_more) break", "break", "143 tasks"]
+  shopify:
+    operations: [list_products]
+    twin: ["if (page.hasNextPage)", "if (false)", "1100 products"]
+  cycle-board:
+    case: app-cycle-board
+    operations: [list_issues]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "137 issues"]
+  drive-sweeper:
+    case: app-drive-sweeper
+    operations: [list_files]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "142 files"]
+  image-studio:
+    case: app-image-studio
+    depends: [modelark]
+    twin: ["made.size.trim()", "'1x1'", "2048x2048"]
+  inbox-triage:
+    case: app-outlook-triage
+    operations: [list_unread, mark_read]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "43 unread"]
+  intake:
+    case: app-dropbox-intake
+    depends: [dropbox]
+    twin: ["count: countText(rows.length), rows }\n  }", "count: countText(0), rows }\n  }", "205 files"]
+  inventory:
+    case: app-inventory-grid
+    depends: [airtable]
+    twin: ["countLabel(rows.length)", "countLabel(rows.length + 1)", "260 parts"]
+  invoice-watch:
+    case: app-invoice-watch
+    operations: [list_invoices]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "212 invoices"]
+  issue-triage:
+    case: app-github-triage
+    operations: [list_issues]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "117 open issues"]
+  notes:
+    case: app-notes-board
+    twin: ["formatCount(notes.length)", "formatCount(0)", "2 notes"]
+  onedrive-handovers:
+    case: app-onedrive-shipper
+    depends: [microsoft-graph]
+    twin: ["return { summary, name: completed.name", "return { summary: completed.name, name: completed.name", "Uploaded sample.png, 463 bytes"]
+  receipt-filer:
+    case: app-receipt-filer
+    operations: [list_receipts]
+    twin: ["summaryFor(receipts.length)", "summaryFor(receipts.length + 1)", "19 receipts"]
+  refund-desk:
+    case: app-refund-desk
+    operations: [list_charges, refund_charge]
+    twin: ["summaryFor(rows.length)", "summaryFor(rows.length + 1)", "140 charges"]
+  release-notes:
+    case: app-release-notes
+    depends: [confluence]
+    twin: ["const count = pages.length", "const count = 0", "148 pages"]
+  restock:
+    case: app-store-restock
+    depends: [shopify]
+    twin: ["countLabel(rows.length)", "countLabel(0)", "1100 products"]
+  roster:
+    case: app-roster-sheet
+    operations: [read_roster, write_total]
+    twin: ["summary: summaryFor(rows), rows", "summary: summaryFor([]), rows", "90 people"]
+  show-hn-digest:
+    case: app-show-hn-digest
+    depends: [hacker-news]
+    twin: ["today.slice(0, DIGEST_SIZE)", "today.slice(0, 5)", "20 posts"]
+  sprint-desk:
+    case: app-sprint-desk
+    depends: [jira]
+    twin: ["summary: countLabel(rows.length)", "summary: countLabel(0)", "173 issues"]
+  task-tracker:
+    case: app-notion-tracker
+    depends: [notion]
+    twin: ["countLabel(rows.length)", "countLabel(0)", "143 tasks"]
+  word-count:
+    packageTests: false
+    case: app-word-panel
+    file: client.js
+    twin: ["setCount(countWords(text))", "setCount(text.length)", "5 words"]

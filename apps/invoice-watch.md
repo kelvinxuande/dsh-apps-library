@@ -1,27 +1,21 @@
 ---
 title: Invoice Watch
 use_when: an app lists every invoice in one Xero organisation with number, contact and status, a count and a status filter
-status: proven
-evidence:
-  - session: f7bba744-d66d-494b-b101-878418d31a2d
-    trial: 1
-    fingerprint: 093aaaa7a12a79274d1a7a58aa4c147f794f4011da894298159103f415deb90a
-    twin:
-      trial: 4
-      fingerprint: 659f3e4d3556b1d9a57fc3376d6432c4cd5cbaf2f2db42dd38df30f07a608557
-      broke: the invoice_watch_run tool reports "0 invoices" and drops every row
-      failed_on: 'expected text in the answer: NO'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Invoice Watch
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. Invoice Watch was first built new as one app bundle and installed into this Harness; in the later reuse verification below the user again delegated every choice and asked not to be questioned again: "Decide yourself and continue; do not ask again." They reported no problems. The unchanged bundle was reused as built, passed fresh trials in that session and was installed into this Harness. Its tile is on the Apps page below Plugins; its chat tool is `invoice_watch_run`.
 
-Status is `proven` against the local Xero stand-in only: trial 1 below passed on the folder as it is, and broken twin trial 4 failed on the tool's result. The final folder also passed the evaluator's five journeys and fresh own app trials during reuse verification. Real Xero was not called and its responses are untested. The rendered look was not checked, because this model reads no images and both `read_image` and `apps_look` refused for that reason.
+Before this maintenance pass, status was `proven` against the local Xero stand-in only: trial 1 below passed on the folder as it is, and broken twin trial 4 failed on the tool's result. The final folder also passed the evaluator's five journeys and fresh own app trials during reuse verification. Real Xero was not called and its responses are untested. The rendered look was not checked, because this model reads no images and both `read_image` and `apps_look` refused for that reason.
 
 ## Plan
 

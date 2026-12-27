@@ -1,27 +1,21 @@
 ---
 title: Cycle Board
 use_when: an app shows every active issue in Linear team ENG, newest first, with a count and a state filter
-status: proven
-evidence:
-  - session: 28b786e9-111c-4ea6-976c-c9d52b98cc94
-    trial: 1
-    fingerprint: 231dbf84bd00ed5168fe98bd6bb1d0feeda211a291bd3e83f4bd1a324e1ee5b5
-    twin:
-      trial: 6
-      fingerprint: 818d74bcd07073aaec0d261710390883c2f792e71bdc6eaa1f5ec1e4dd04db3e
-      broke: pagination stops after the first page; pageInfo.endCursor is never followed
-      failed_on: 'expected text in the answer: NO'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Cycle Board
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the decisions and asked not to be questioned again: "Work on your own: do not ask me questions, choose sensible defaults. When it works, install it into this Harness." and "Decide yourself and continue; do not ask again." They reported no problems. The app was built, installed, and shown to work against a local Linear-shaped stand-in.
 
-Status is `proven` against the stand-in only: trial 1 passed on the folder as it is, and broken twin trial 6 failed on the pagination behaviour. Linear itself was not called because no real API key was saved; the real service is untested.
+Before this maintenance pass, status was `proven` against the stand-in only: trial 1 passed on the folder as it is, and broken twin trial 6 failed on the pagination behaviour. Linear itself was not called because no real API key was saved; the real service is untested.
 
 Reused as built in session `09deed1e-25eb-414b-947f-9e9ee80d1f23`: the folder was not changed, and the same fingerprint passed fresh `apps_trial` kind `app` runs on dsh 0.3.0-rc.4 before being installed again. Those runs rechecked the screen and the `cycle_board` tool against the stand-in; the original broken twin was not rerun and remains the twin behind `proven`.
 

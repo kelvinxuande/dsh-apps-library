@@ -14,6 +14,8 @@ const jsonResponse = () => ({ headers: {}, statusCode: 0, setHeader(k, v) { this
 const filled = { prompt: 'A calm tea house in the rain', model: 'dola-seedream-5-0-flash-260915', size: '2K', outputFormat: 'png', watermark: true, inputImages: [{ name: 'reference.png', bytes: PNG }] }
 
 test('the default Generate sends the planned defaults to the connector and returns the service-reported size', async () => {
+  assert.deepEqual(plugin.OPTIONS.model, ['dola-seedream-5-0-flash-260915', 'dola-seedream-5-0-pro-260628', 'dola-seedream-5-5-261028'])
+  assert.equal(plugin.DEFAULTS.model, 'dola-seedream-5-0-flash-260915')
   const service = serviceReturning()
   const made = await plugin.run({ prompt: '  A calm tea house in the rain  ' }, { service })
   assert.equal(service.calls.length, 1)
@@ -35,6 +37,31 @@ test('explicit model, ratio, jpeg, watermark off and reference files all reach t
   assert.equal(service.calls[0].images[0].name, 'reference.png')
   assert.ok(service.calls[0].images[0].bytes.equals(PNG))
   assert.equal(made.size, '2816x1584')
+})
+
+test('the newer Seedream 5.5 is offered as a third choice and forwards its model, format, watermark and reference images', async () => {
+  const service = serviceReturning({ ...MADE, size: '2816x1584', format: 'jpeg', requestedFormat: 'jpeg', model: 'dola-seedream-5-5-261028' })
+  const made = await plugin.run({
+    prompt: 'A lantern-lit street in the rain, cinematic',
+    model: 'DOLA-SEEDREAM-5-5-261028',
+    size: '16:9',
+    outputFormat: 'jpeg',
+    watermark: false,
+    inputImages: [{ name: 'reference.png', bytes: PNG }, { name: 'reference-2.png', bytes: PNG }],
+  }, { service })
+  assert.equal(service.calls.length, 1)
+  assert.equal(service.calls[0].model, 'dola-seedream-5-5-261028')
+  assert.equal(service.calls[0].size, '16:9')
+  assert.equal(service.calls[0].outputFormat, 'jpeg')
+  assert.equal(service.calls[0].watermark, false)
+  assert.equal(service.calls[0].images.length, 2)
+  assert.equal(service.calls[0].images[0].name, 'reference.png')
+  assert.equal(service.calls[0].images[1].name, 'reference-2.png')
+  assert.ok(service.calls[0].images[1].bytes.equals(PNG))
+  assert.equal(made.model, 'dola-seedream-5-5-261028')
+  assert.equal(made.size, '2816x1584')
+  assert.equal(made.format, 'jpeg')
+  assert.equal(made.summary, 'Generated image · 2816x1584')
 })
 
 test('usual spellings are accepted, while a value the plan does not offer is refused before the connector', async () => {
@@ -78,6 +105,8 @@ test('the plugin registers its tool and both web routes through the connector se
   }
   plugin.apply(ctx)
   assert.deepEqual(tools.map(t => t.name), ['image_studio_run'])
+  assert.match(tools[0].parameters.properties.model.description, /dola-seedream-5-5-261028/)
+  assert.match(tools[0].description, /Seedream 5\.5/)
   assert.deepEqual(routes.map(r => r.path), [plugin.ROUTE, plugin.FILE_ROUTE])
   const answer = await tools[0].execute({ prompt: 'A quiet harbor at dawn' })
   assert.equal(answer.size, '2048x2048')

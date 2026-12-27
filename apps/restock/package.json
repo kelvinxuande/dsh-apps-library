@@ -1,6 +1,6 @@
 {
   "name": "restock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "See every product in your Shopify store with its in-stock quantity, and narrow the list to stock below a level you choose.",
   "type": "module",

@@ -1,26 +1,20 @@
 ---
 title: Shopify products
 use_when: an app or agent needs every Shopify product with its title and in-stock quantity, or Admin GraphQL reads paced by extensions.cost that wait out THROTTLED
-status: proven
-evidence:
-  - session: 876828aa-32b9-4825-a995-82358cbcdbd7
-    trial: 22
-    fingerprint: 3208ea96a63abfff4c42f0817c560ddc33c6d1f75f1323e7527490d9739e8007
-    twin:
-      trial: 23
-      fingerprint: cc214580fa0a16d955ea70be2b1d2401b123a7ef872b8bcd3f1122bb12b3b068
-      broke: pagination stops after the first page; pageInfo.hasNextPage is never followed
-      failed_on: 'expected text in the answer: NO (last product was Umber Canvas Notebook 0250, not Meadow Merino Pouch 1001)'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 ---
 
 # Shopify products
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the choices and asked for the finished build to be installed: "Work on your own: do not ask me questions, choose sensible defaults. When it works, install it into this Harness." and "Decide yourself and continue; do not ask again." The connector was built and installed live, and the Restock app uses its service and tool.
 
-Status is `proven` against the local stand-in only: kind `task` trial 22 passed on the final folder, and broken twin trial 23 failed the same trial on pagination. No real Shopify store was called because no real Admin API token was saved; the real service and a live cost bucket are unchecked.
+Before this maintenance pass, status was `proven` against the local stand-in only: kind `task` trial 22 passed on the final folder, and broken twin trial 23 failed the same trial on pagination. No real Shopify store was called because no real Admin API token was saved; the real service and a live cost bucket are unchecked.
 
 Reused as built on this machine in session `098a59c1-c58b-4d5a-9248-5ac1c7484231` (2026-12-20): the unchanged folder `3208ea96a63abfff4c42f0817c560ddc33c6d1f75f1323e7527490d9739e8007` passed a full-bucket read, the E5 cost-paced throttle read and the credential-form screen again; no new broken twin was built because nothing in the bundle changed. Real Shopify remains unverified here.
 

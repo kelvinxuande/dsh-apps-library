@@ -1,6 +1,6 @@
 {
   "name": "task-tracker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "See every active Notion task newest first, narrow by Status, and count tasks by status.",
   "type": "module",

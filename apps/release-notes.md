@@ -3,15 +3,19 @@ title: Release Notes
 use_when: an app or agent should list every visible page in the configured Confluence Cloud space with its count and links, or publish a page titled from the Title field with the single paragraph Drafted by Release Notes
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-21
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Release Notes
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the plan decision and hand-over: "Decide yourself and continue; do not ask again." After that answer both library bundles were installed into this Harness with `plugin_manager` (`application: applied`), and the user was not asked again.
 
-Reused as built on 2026-12-21 in session `session-6c1ecab9-f7f9-4c5e-a3c1-ab2868d3b0b7`: no file of this app changed, its version stays 0.1.0, and its final fingerprint stays `7cdafc72f39d501b4bacd0cd2e6475862647cab50d1e7e991e2dc34ec76e084d`. The earlier entry described the original 2026-12-20 build; its details under *Do*, *Don't*, *Fallback* and *Prove it* remain the history of this same folder. The reuse run passed all 13 unit tests and fresh kind `app` trials on the local stand-in against the installed `confluence` connector before installation. Status stays `proposed`: no named broken twin of this app was trialled for this entry. Only the local stand-in was exercised: real Confluence was not checked and no real credential was saved. The rendered look was not checked because this Harness's model takes no images and `apps_look` refused.
+Reused as built on 2026-12-21 in session `session-6c1ecab9-f7f9-4c5e-a3c1-ab2868d3b0b7`: no file of this app changed, its version stays 0.1.0, and its final fingerprint stays `7cdafc72f39d501b4bacd0cd2e6475862647cab50d1e7e991e2dc34ec76e084d`. The earlier entry described the original 2026-12-20 build; its details under *Do*, *Don't*, *Fallback* and *Prove it* remain the history of this same folder. The reuse run passed all 13 unit tests and fresh kind `app` trials on the local stand-in against the installed `confluence` connector before installation. Before this maintenance pass, status stayed `proposed`: no named broken twin of this app was trialled for this entry. Only the local stand-in was exercised: real Confluence was not checked and no real credential was saved. The rendered look was not checked because this Harness's model takes no images and `apps_look` refused.
 
 ## Plan
 

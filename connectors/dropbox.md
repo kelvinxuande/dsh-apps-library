@@ -1,22 +1,16 @@
 ---
 title: Dropbox
 use_when: "an app needs Dropbox for one account"
-status: proven
-evidence:
-  - session: ab95eb71-2dfa-485e-b877-fac1ed00c809
-    trial: 30
-    fingerprint: 07cd292c0b5bd208e427f6e42211e2699942b9e08601c995c837a73b5647a6db
-    twin:
-      trial: 31
-      fingerprint: 51da009d1a6406050de1c8a2db13a1c1a2224376af8419c1c6cfb8ff038edac9
-      broke: pagination stops after the first page; the second page is never fetched
-      failed_on: 'expected text in the answer: onboarding-checklist.txt (answered Brand Assets.zip)'
-proven_against: stand-in
+status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 ---
 
-The user delegated the choices: "Decide yourself and continue; do not ask again." Dropbox was built, trialled and installed in this Harness as `dropbox` 0.1.0. It is `proven` against the local stand-in only: the real Dropbox service was not called and no real access token was used. Kind `task` trial 30 passed on the final folder and the same task failed on the broken copy in trial 31. Other passing trials on the same final folder covered the missing-folder refusal, raw upload, the credential form, and a task that used both tools.
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the earlier `evidence` and `proven_against` fields were removed because that proof was withdrawn. Status is `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
+The user delegated the choices: "Decide yourself and continue; do not ask again." Dropbox was built, trialled and installed in this Harness as `dropbox` 0.1.0. Before this maintenance pass, it was `proven` against the local stand-in only: the real Dropbox service was not called and no real access token was used. Kind `task` trial 30 passed on the final folder and the same task failed on the broken copy in trial 31. Other passing trials on the same final folder covered the missing-folder refusal, raw upload, the credential form, and a task that used both tools.
 
 Reused as built on this machine on 2026-12-20 (session `cf6d8a63-1d80-40b1-947b-111b68864a65`): nothing in the folder changed and its fingerprint stayed `07cd292c0b5bd208e427f6e42211e2699942b9e08601c995c837a73b5647a6db`. Fresh trials against the same local stand-in passed. Kind `task` trial 1 listed the root across all pages for E1; trial 3 uploaded the 1,024-byte workspace file to `/Intake` for E2; trial 4 returned the HTTP 409 refusal for `/Missing Folder` for E3. Kind `app` trial 5 saved a test token through the connector's own form under Plugins and then listed the root; kind `app` trial 6 saved the token and then uploaded and read `/Intake` back with `dropbox_upload_file` and `dropbox_list_folder`, showing E2 again. `plugin_manager` installed `dropbox` 0.1.0 with `application: applied`. Trial 2, an earlier upload-task attempt, was flaky only because its expected path changed when the stand-in autorenamed a repeated run; asking the model to report the tool's own confirmation made trial 3 pass 3/3, with no bundle change. No real Dropbox request was made.
 

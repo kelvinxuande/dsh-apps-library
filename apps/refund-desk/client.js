@@ -47,6 +47,8 @@ window.__ModuleLoader__.load({
 .apps-kit[data-app="refund-desk"] .refund-table td.refund-amount { font-weight: 500; }
 .apps-kit[data-app="refund-desk"] .refund-table th.refund-status,
 .apps-kit[data-app="refund-desk"] .refund-table td.refund-status { padding-right: 0; text-align: right; white-space: nowrap; }
+.apps-kit[data-app="refund-desk"] .refund-confirm { border-color: var(--dsw-alias-border-l2, rgba(128,128,128,0.24)); }
+.apps-kit[data-app="refund-desk"] .refund-confirm dd.refund-remaining { font-weight: 500; font-variant-numeric: tabular-nums; }
 @container (max-width: 620px) {
   .apps-kit[data-app="refund-desk"] .refund-table thead { display: none; }
   .apps-kit[data-app="refund-desk"] .refund-table,
@@ -90,7 +92,8 @@ window.__ModuleLoader__.load({
 
     // One charge per row: its description, customer id and amount, then either the Refund button
     // or the word Refunded once the refund is confirmed. No other action is offered on a row.
-    function Rows({ rows, busyId, onRefund }) {
+    // Pressing Refund only opens the confirmation below; it never writes to Stripe by itself.
+    function Rows({ rows, locked, onRefund }) {
       return h('table', { className: 'k-table refund-table' },
         h('thead', null,
           h('tr', null,
@@ -108,17 +111,40 @@ window.__ModuleLoader__.load({
               : h('button', {
                 type: 'button',
                 className: 'k-button k-quiet k-small',
-                disabled: busyId !== null,
-                title: `Refund ${row.Amount} for ${row.id} in full`,
+                disabled: locked,
+                title: `Review a refund of ${row.Amount} for ${row.id} in full`,
                 onClick: () => onRefund(row),
               }, 'Refund'))))));
+    }
+
+    // The confirmation shown after a read-only preview and before anything is written. It names
+    // the exact target the host read from Stripe: the charge id, the currency and the remaining
+    // amount in that currency (also in Stripe's integer minor units). Cancel only closes this
+    // panel; it sends no refund request. Only Confirm refund asks the host to write, carrying the
+    // preview's matching confirmation code.
+    function ConfirmPanel({ preview, busy, onConfirm, onCancel }) {
+      const currency = String(preview.currency).toUpperCase();
+      return h('div', { className: 'k-card refund-confirm', role: 'alertdialog', 'aria-modal': 'false', 'aria-labelledby': 'refund-confirm-title', 'aria-describedby': 'refund-confirm-detail', 'data-confirm-charge': preview.chargeId },
+        h('h2', { id: 'refund-confirm-title', className: 'k-title' }, 'Confirm refund'),
+        h('dl', { className: 'k-pairs' },
+          h('dt', null, 'Charge ID'), h('dd', { className: 'refund-confirm-charge' }, preview.chargeId),
+          h('dt', null, 'Currency'), h('dd', { className: 'refund-confirm-currency' }, currency),
+          h('dt', null, 'Remaining amount'), h('dd', { className: 'refund-remaining' }, preview.remainingAmount)),
+        h('p', { id: 'refund-confirm-detail', className: 'k-hint' }, `Refund the remaining ${preview.remainingAmount} ${currency} (${preview.remaining} minor units) on charge ${preview.chargeId} in full? Nothing is sent to Stripe until you confirm.`),
+        h('div', { className: 'k-row' },
+          h('button', { type: 'button', className: 'k-button k-small', disabled: busy, onClick: () => onConfirm(preview), 'data-refund-confirm': preview.chargeId }, 'Confirm refund'),
+          h('button', { type: 'button', className: 'k-button k-quiet k-small', disabled: busy, onClick: onCancel }, 'Cancel')));
     }
 
     function App() {
       // The host half's latest listing: its count ("12 charges") and the rows beneath it.
       const [result, setResult] = React.useState(null);
       const [loading, setLoading] = React.useState(true);
+      // The id of the charge whose refund write is in flight, and of the one whose read-only
+      // preview is being fetched. `confirming` holds the preview the user is asked to confirm.
       const [busyId, setBusyId] = React.useState(null);
+      const [previewId, setPreviewId] = React.useState(null);
+      const [confirming, setConfirming] = React.useState(null);
       const [error, setError] = React.useState('');
       // A synchronous guard for a second press that arrives before React has disabled the buttons.
       const busyRef = React.useRef(null);
@@ -146,27 +172,65 @@ window.__ModuleLoader__.load({
         return () => { live = false; };
       }, []);
 
-      // Pressing Refund asks the host to refund this charge in full at Stripe. Only after Stripe
-      // confirms does the row change to Refunded; a refusal keeps the row and its button as they
-      // were. Every retry for the same charge reuses one Idempotency-Key on the host.
-      async function refund(row) {
+      // Pressing Refund first asks the host for a read-only preview of the charge as it stands now.
+      // Nothing is written here. When the preview answers, the confirmation panel shows its exact
+      // charge id, currency and remaining amount. A refusal or a charge with nothing left to refund
+      // shows the reason and opens no confirmation.
+      async function preview(row) {
         if (busyRef.current !== null) return;
         busyRef.current = row.id;
-        setBusyId(row.id);
+        setPreviewId(row.id);
         setError('');
         try {
-          const response = await fetch(ROUTE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'Refund', chargeId: row.id }) });
+          const response = await fetch(ROUTE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'preview', chargeId: row.id }) });
           let body = null;
           try { body = await response.json(); } catch { body = null; }
-          if (!response.ok) throw new Error(body?.error ?? `Refund Desk could not refund ${row.id} (HTTP ${response.status}). Try again.`);
-          if (!body || body.refundedId !== row.id) throw new Error('Refund Desk did not confirm that Stripe refunded the charge. The row was kept; try again.');
+          if (!response.ok) throw new Error(body?.error ?? `Refund Desk could not preview the refund for ${row.id} (HTTP ${response.status}). No refund was sent; try again.`);
+          if (!body || body.chargeId !== row.id || typeof body.confirmation !== 'string' || !body.confirmation || typeof body.currency !== 'string' || !body.currency || !Number.isSafeInteger(body.remaining) || body.remaining <= 0 || typeof body.remainingAmount !== 'string' || !body.remainingAmount) {
+            throw new Error('Refund Desk did not return complete refund details. No refund was sent; try again.');
+          }
+          setConfirming({ chargeId: body.chargeId, currency: body.currency, remaining: body.remaining, remainingAmount: body.remainingAmount, confirmation: body.confirmation });
+        } catch (problem) {
+          setError(bodyHint(problem));
+        } finally {
+          busyRef.current = null;
+          setPreviewId(null);
+        }
+      }
+
+      // Cancel closes the confirmation and sends nothing: no refund request, no other message.
+      function cancelRefund() {
+        if (busyRef.current !== null) return;
+        setConfirming(null);
+        setError('');
+      }
+
+      // Only pressing Confirm refund in the confirmation panel reaches this write. The request
+      // carries the preview's exact confirmation code, which the host checks against the charge
+      // as it stands now before posting the refund. Only after Stripe confirms does the row change
+      // to Refunded; a refusal keeps the row and its button as they were and closes the panel.
+      // Every retry for the same charge reuses one Idempotency-Key on the host.
+      async function refund(previewed) {
+        if (busyRef.current !== null) return;
+        if (!previewed || !confirming || previewed.chargeId !== confirming.chargeId || previewed.confirmation !== confirming.confirmation) return;
+        busyRef.current = previewed.chargeId;
+        setBusyId(previewed.chargeId);
+        setError('');
+        try {
+          const response = await fetch(ROUTE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'Refund', chargeId: previewed.chargeId, confirmation: previewed.confirmation }) });
+          let body = null;
+          try { body = await response.json(); } catch { body = null; }
+          if (!response.ok) throw new Error(body?.error ?? `Refund Desk could not refund ${previewed.chargeId} (HTTP ${response.status}). Try again.`);
+          if (!body || body.refundedId !== previewed.chargeId) throw new Error('Refund Desk did not confirm that Stripe refunded the charge. The row was kept; try again.');
           await new Promise(resolve => setTimeout(resolve, REFUND_CONFIRMED_HOLD_MS));
           setResult(was => {
             if (!was) return was;
-            const rows = was.rows.map(item => item.id === row.id ? { ...item, Status: 'Refunded', refunded: true } : item);
+            const rows = was.rows.map(item => item.id === previewed.chargeId ? { ...item, Status: 'Refunded', refunded: true } : item);
             return { ...was, rows };
           });
+          setConfirming(null);
         } catch (problem) {
+          setConfirming(null);
           setError(bodyHint(problem));
         } finally {
           busyRef.current = null;
@@ -176,16 +240,18 @@ window.__ModuleLoader__.load({
 
       const rows = result?.rows ?? [];
       return Screen(
-        h('section', { className: 'k-card', 'aria-busy': loading || busyId !== null ? 'true' : undefined },
+        h('section', { className: 'k-card', 'aria-busy': loading || busyId !== null || previewId !== null ? 'true' : undefined },
           loading ? h('p', { className: 'k-status' }, h('progress', { 'aria-label': 'Loading charges' }), 'Loading charges…') : null,
+          previewId !== null ? h('p', { className: 'k-status', role: 'status' }, h('progress', { 'aria-label': 'Checking the remaining amount' }), 'Checking the remaining amount…') : null,
           busyId !== null ? h('p', { className: 'k-status', role: 'status' }, h('progress', { 'aria-label': 'Refunding charge' }), 'Refunding…') : null,
           error ? h('p', { className: 'k-error', role: 'alert' }, error) : null,
           result ? h('output', { className: 'k-result refund-count', 'aria-live': 'polite' }, result.summary) : null,
-          result && rows.length ? h(Rows, { rows, busyId, onRefund: refund }) : null,
+          confirming ? h(ConfirmPanel, { preview: confirming, busy: busyId !== null, onConfirm: refund, onCancel: cancelRefund }) : null,
+          result && rows.length ? h(Rows, { rows, locked: busyId !== null || previewId !== null || confirming !== null, onRefund: preview }) : null,
           result && !rows.length ? h('div', { className: 'k-empty' }, 'No charges found in this Stripe account.') : null));
     }
     // What the Apps page shows on this app's tile: one line, and the icon (the same drawing as icon.svg).
-    App.app = { description: "Shows Stripe charges with their descriptions, customer ids and amounts, and refunds any charge in full with an idempotency key.", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 36 36\" width=\"36\" height=\"36\" fill=\"none\"><!-- Glyph \"receipt\" from Lucide (lucide.dev), ISC License --><style>svg{color:#0A0F18}@media (prefers-color-scheme:dark){svg{color:#FFFFFF}}</style><g transform=\"translate(6 6)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17V7\"/><path d=\"M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8\"/><path d=\"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z\"/></g></svg>" };
+    App.app = { description: "Shows Stripe charges with their descriptions, customer ids and amounts, previews the exact remaining amount in its currency, and refunds a charge in full only after you confirm, with an idempotency key.", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 36 36\" width=\"36\" height=\"36\" fill=\"none\"><!-- Glyph \"receipt\" from Lucide (lucide.dev), ISC License --><style>svg{color:#0A0F18}@media (prefers-color-scheme:dark){svg{color:#FFFFFF}}</style><g transform=\"translate(6 6)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17V7\"/><path d=\"M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8\"/><path d=\"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z\"/></g></svg>" };
     return {
       inject: ['slots'],
       apply(ctx) {

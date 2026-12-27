@@ -19,14 +19,19 @@ export const DEFAULT_MODEL = 'dola-seedream-5-0-flash-260915'
 export const DEFAULT_SIZE = '2K'
 export const DEFAULT_OUTPUT_FORMAT = 'png'
 export const DEFAULT_WATERMARK = true
-export const MODELS = [DEFAULT_MODEL, 'dola-seedream-5-0-pro-260628']
+export const SEEDREAM_55_MODEL = 'dola-seedream-5-5-261028'
+export const MODELS = [DEFAULT_MODEL, 'dola-seedream-5-0-pro-260628', SEEDREAM_55_MODEL]
 export const OUTPUT_FORMATS = ['png', 'jpeg']
 export const MAX_IMAGES = 10
 export const MAX_IMAGE_BYTES = 30 * 1024 * 1024
 export const MIN_TOTAL_PIXELS = 921_600
 export const MAX_TOTAL_PIXELS = 4_624_220
+/** Seedream 5.5 accepts larger explicit sizes than 5.0: 1280x720 up to 2880x2880. */
+export const SEEDREAM_55_MAX_TOTAL_PIXELS = 8_294_400
+export const SEEDREAM_55_MAX_16_9_WIDTH = 3840
+export const SEEDREAM_55_MAX_16_9_HEIGHT = 2160
 
-/** Seedream 5.0 takes 2K as a tier, not a ratio. These are the documented 2K pixel sizes. */
+/** Seedream takes 2K as a tier, not a ratio. These are the documented 2K pixel sizes for 5.0 and 5.5. */
 export const SIZE_PRESETS = Object.freeze({
   '1:1': '2048x2048',
   '4:3': '2368x1776',
@@ -60,17 +65,18 @@ function bad(message) {
   return new Error(message)
 }
 
-/** One of the two Seedream 5.0 models, ignoring letter case. */
+/** One of the offered Seedream models, ignoring letter case. */
 export function normalizeModel(value) {
   if (value === undefined || value === null || String(value).trim() === '') return DEFAULT_MODEL
   const wanted = String(value).trim().toLowerCase()
   const hit = MODELS.find(model => model.toLowerCase() === wanted)
-  if (!hit) throw bad(`ModelArk does not offer the model "${String(value).trim()}". Use ${MODELS[0]} or ${MODELS[1]}.`)
+  if (!hit) throw bad(`ModelArk does not offer the model "${String(value).trim()}". Use one of ${MODELS.join(', ')}.`)
   return hit
 }
 
-/** A tier (1K, 1.5K, 2K), one of the documented 2K ratios, or an explicit WxH the API accepts. */
-export function normalizeSize(value) {
+/** A tier (1K, 1.5K, 2K), one of the documented 2K ratios, or an explicit WxH the chosen model accepts. */
+export function normalizeSize(value, model = DEFAULT_MODEL) {
+  const chosen = normalizeModel(model)
   if (value === undefined || value === null || String(value).trim() === '') return DEFAULT_SIZE
   const raw = String(value).trim().toLowerCase().replace(/\s+/g, '').replace(/×/g, 'x')
   if (SIZE_TIERS[raw]) return SIZE_TIERS[raw]
@@ -80,8 +86,11 @@ export function normalizeSize(value) {
   if (!explicit) throw bad(`ModelArk cannot use the size "${String(value).trim()}". Choose 1K, 1.5K, 2K, a listed ratio such as 16:9, or pixel dimensions such as 2816x1584.`)
   const width = Number(explicit[1]), height = Number(explicit[2])
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) throw bad(`ModelArk cannot use the size "${String(value).trim()}". Give width and height as positive whole numbers, such as 2816x1584.`)
+  const newer = chosen === SEEDREAM_55_MODEL
+  const maxTotal = newer ? SEEDREAM_55_MAX_TOTAL_PIXELS : MAX_TOTAL_PIXELS
+  if (newer && width * 9 === height * 16 && (width > SEEDREAM_55_MAX_16_9_WIDTH || height > SEEDREAM_55_MAX_16_9_HEIGHT)) throw bad(`ModelArk cannot use ${width}x${height} with ${SEEDREAM_55_MODEL}: 16:9 images can be at most ${SEEDREAM_55_MAX_16_9_WIDTH}x${SEEDREAM_55_MAX_16_9_HEIGHT}.`)
   const total = width * height
-  if (total < MIN_TOTAL_PIXELS || total > MAX_TOTAL_PIXELS) throw bad(`ModelArk cannot use ${width}x${height}: it has ${total.toLocaleString('en-US')} pixels, outside the allowed ${MIN_TOTAL_PIXELS.toLocaleString('en-US')} to ${MAX_TOTAL_PIXELS.toLocaleString('en-US')}. Choose a 2K ratio preset or other dimensions in that range.`)
+  if (total < MIN_TOTAL_PIXELS || total > maxTotal) throw bad(`ModelArk cannot use ${width}x${height} with ${chosen}: it has ${total.toLocaleString('en-US')} pixels, outside the allowed ${MIN_TOTAL_PIXELS.toLocaleString('en-US')} to ${maxTotal.toLocaleString('en-US')}. Choose a 2K ratio preset or other dimensions in that range.`)
   const aspect = width / height
   if (aspect < 1 / 16 || aspect > 16) throw bad(`ModelArk cannot use ${width}x${height}: its aspect ratio is outside the allowed range of 1:16 to 16:1.`)
   return `${width}x${height}`
@@ -194,7 +203,7 @@ export async function generateImage(input = {}, { key, baseUrl = DEFAULT_BASE_UR
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
   if (!prompt) throw bad('Enter a prompt before generating.')
   const model = normalizeModel(input.model)
-  const size = normalizeSize(input.size)
+  const size = normalizeSize(input.size, model)
   const outputFormat = normalizeOutputFormat(input.outputFormat)
   const watermark = normalizeWatermark(input.watermark)
   const images = Array.isArray(input.images) ? input.images : []
@@ -276,8 +285,16 @@ export function credentialRoute(ctx) {
         return reply(200, { saved: false })
       }
       if (req.method !== 'POST') return reply(405, { error: 'use GET, POST or DELETE' })
-      let body = ''
-      for await (const chunk of req) { body += chunk; if (body.length > 20_000) return reply(413, { error: 'the key is too long' }) }
+      // dsh-apps request reader v2
+      const parts = []
+      let received = 0
+      for await (const chunk of req) {
+        const bytes = Buffer.from(chunk)
+        received += bytes.length
+        if (received > 20_000) return reply(413, { error: 'the key is too long' })
+        parts.push(bytes)
+      }
+      const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
       const value = String(JSON.parse(body || '{}').value ?? '').trim()
       if (!value) return reply(400, { error: 'Enter the key first.' })
       await store.set(CREDENTIAL, value)
@@ -298,11 +315,11 @@ export function apply(ctx, config) {
   })
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'modelark_generate_image',
-    description: 'Generate one image through BytePlus ModelArk (Seedream 5.0 flash or pro) from a prompt and up to 10 optional reference images. Returns the service-reported pixel size and output format.',
+    description: 'Generate one image through BytePlus ModelArk (Seedream 5.0 flash, Seedream 5.0 pro or newer Seedream 5.5) from a prompt and up to 10 optional reference images. Returns the service-reported pixel size and output format.',
     parameters: {
       prompt: { type: 'string', required: true, description: 'What the image should show. Cannot be empty.' },
-      model: { type: 'string', description: `Optional. "${DEFAULT_MODEL}" (default) or "${MODELS[1]}".` },
-      size: { type: 'string', description: 'Optional. 1K, 1.5K or 2K (default 2K), a 2K ratio preset (1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3, 21:9), or explicit WxH such as 2816x1584.' },
+      model: { type: 'string', description: `Optional. "${DEFAULT_MODEL}" (default, faster), "${MODELS[1]}", or the newer "${SEEDREAM_55_MODEL}".` },
+      size: { type: 'string', description: 'Optional. 1K, 1.5K or 2K (default 2K), a 2K ratio preset (1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3, 21:9), or explicit WxH such as 2816x1584. Explicit sizes need 921,600 pixels or more: Seedream 5.0 allows up to 4,624,220 pixels; Seedream 5.5 allows up to 8,294,400 pixels, with 16:9 at most 3840x2160. Both allow aspect ratios from 1:16 to 16:1.' },
       outputFormat: { type: 'string', description: 'Optional. png (default) or jpeg.' },
       watermark: { type: 'boolean', description: 'Optional. true adds the ModelArk watermark (default); false omits it.' },
       images: { type: 'array', items: { type: 'string' }, description: 'Optional reference images, up to 10: https URLs or data:image/<type>;base64,<data> strings.' },

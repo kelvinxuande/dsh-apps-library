@@ -136,11 +136,16 @@ export async function handle(req, res) {
       res.setHeader('allow', 'GET, POST')
       return reply(405, { error: 'Use GET to list your notes or POST to add one.' })
     }
-    let body = ''
+    // dsh-apps request reader v2
+    const parts = []
+    let received = 0
     for await (const chunk of req) {
-      body += chunk
-      if (body.length > MAX_BODY_LENGTH) return reply(413, { error: 'That note is too large to save.' })
+      const bytes = Buffer.from(chunk)
+      received += bytes.length
+      if (received > MAX_BODY_LENGTH) return reply(413, { error: 'That note is too large to save.' })
+      parts.push(bytes)
     }
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, received))
     let sent
     try {
       sent = JSON.parse(body || '{}')

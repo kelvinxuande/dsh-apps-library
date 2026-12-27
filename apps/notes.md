@@ -3,15 +3,19 @@ title: Notes
 use_when: a panel in the sidebar to add notes and see them listed with a count, and a list_notes tool so chat reads the same saved notes
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Notes
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 Verdict: kept. The user delegated the decisions and said "Decide yourself and continue; do not ask again.", and asked that it be installed when it works. The user reported no problems. A small Notes panel was built at the foot of the sidebar, with a read-only `list_notes` tool over the same durable notes, passed its trials and the evaluator's journeys, and was installed into this Harness.
 
-Status is `proposed`: the app trials passed on the final folder, and the evaluator's broken copies all failed its journeys, but no named broken twin was kept and trialled for this entry.
+Before this maintenance pass, status was `proposed`: the app trials passed on the final folder, and the evaluator's broken copies all failed its journeys, but no named broken twin was kept and trialled for this entry.
 
 ## Plan
 

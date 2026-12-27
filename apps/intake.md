@@ -3,17 +3,21 @@ title: Intake
 use_when: an app should list the files in a Dropbox folder with their byte sizes and add a chosen file to it
 status: proposed
 dsh: '>=0.3.0-rc.4 <0.4.0'
-checked: 2026-12-20
+checked: 2026-12-27
 target: baseline-widely
 ---
 
 # Intake
 
+> **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.
+>
+> The earlier trial records below were for version `0.1.0`; they are history only and do not prove this version. Its old fingerprint no longer matches this folder, and the frontmatter carries no `evidence`. Status remains `proposed` until `apps_trial` passes on this version and a named broken twin fails the same trial. This maintenance pass ran only the folder's own unit tests; it ran no `apps_trial`, no broken twin and no install.
+
 The user delegated the choices: "Decide yourself and continue; do not ask again." Intake was built as a new app bundle and installed with `plugin_manager` as `intake` 0.1.0 (`application: applied`). It lists `/Intake` through the separate installed `dropbox` connector, adds a chosen file as its exact bytes, then reads the folder back and reports the actual added name and refreshed count.
 
 Reused as built on this machine on 2026-12-20 (session `cf6d8a63-1d80-40b1-947b-111b68864a65`): nothing in the folder changed and its fingerprint stayed `096929d43f8bbcd42fc8041ddebe7d60f46010bb74f9f56c87e39e788d52f8a7`. Fresh kind `app` trials against the local stand-in passed. Trial 7 used the twelve-file fixture and a task calling `intake_run`: the tool returned `12 files` with last-row `photo-badge.png` at `30720 bytes`, and the opened panel showed the heading `Files in /Intake`, `12 files`, and the first and last rows with their raw sizes. Trial 8 used the one-file fixture: the panel opened with `1 file`, `welcome.txt` and `128 bytes`; choosing the root sample `notes.txt` in `File to add` and pressing `Add` showed `Added notes.txt`, refreshed to `2 files`, and listed `1024 bytes`. The stand-in log for trial 8 held exactly the initial `/Intake` list, a raw upload to `/content/2/files/upload` with `Dropbox-API-Arg` path `/Intake/notes.txt` and 1,024 bytes whose SHA-256 matched the root sample, and a fresh list. `plugin_manager` installed `intake` 0.1.0 with `application: applied`. Only the local stand-in answered; no real Dropbox account or token was used. Status remains `proposed`: this session ran no named broken twin, and the rendered look was not checked because the model reads no images. The earlier trials below remain the original build's record.
 
-Status is `proposed`: the final folder passed its own kind `app` trials for E4 and E5, a combined screen-and-tool trial, and the evaluator's 5/5 journeys. The evaluator host also broke the app three ways and all three failed its journeys, but those host probes are not a named broken twin and are not recorded as `evidence`. Only the local Dropbox stand-in was exercised; no real Dropbox account or token was used. The rendered look was not checked because this Harness's model reads no images and `apps_look` refused.
+Before this maintenance pass, status was `proposed`: the final folder passed its own kind `app` trials for E4 and E5, a combined screen-and-tool trial, and the evaluator's 5/5 journeys. The evaluator host also broke the app three ways and all three failed its journeys, but those host probes are not a named broken twin and are not recorded as `evidence`. Only the local Dropbox stand-in was exercised; no real Dropbox account or token was used. The rendered look was not checked because this Harness's model reads no images and `apps_look` refused.
 
 ## Plan
 
