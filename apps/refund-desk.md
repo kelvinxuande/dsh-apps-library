@@ -7,6 +7,8 @@ checked: 2026-12-20
 target: baseline-widely
 ---
 
+> **Maintenance, 2026-12-27 — `0.1.2`, proposed.** A preview now issues a single-use code for the exact account and amount. Assistant refunds require a direct Harness confirmation. The screen requires a user click on Confirm refund. Earlier trials describe older revisions. This revision needs a fresh Apps Agent trial.
+
 # Refund Desk
 
 Version 0.1.1 remains proposed. Apps Agent added a read-only preview and explicit confirmation of the charge, currency and remaining amount. It also changed refund validation, currency handling and request decoding after the trials below. Fresh trials are required.

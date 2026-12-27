@@ -207,18 +207,18 @@ test('reading sends the bearer token and asks Sheets for the Roster tab', async 
 })
 
 test('Write total sends values.update as PUT with the live formula and USER_ENTERED, and confirms only on success', async () => {
-  const { calls, fetch } = recorder([updateReply()])
+  const { calls, fetch } = recorder([valuesReply([HEADINGS]), updateReply()])
   const result = await plugin.run({ action: 'Write total' }, config, depsFor(fetch).deps)
   assert.deepEqual(result, { summary: 'Total written', notice: 'Total written' })
-  assert.equal(calls.length, 1)
-  const url = new URL(calls[0].url)
+  assert.equal(calls.length, 2)
+  const url = new URL(calls[1].url)
   assert.equal(url.pathname, '/v4/spreadsheets/roster-full/values/Roster!I1')
   assert.equal(url.searchParams.get('valueInputOption'), 'USER_ENTERED')
   assert.equal([...url.searchParams.keys()].length, 1)
-  assert.equal(calls[0].options.method, 'PUT')
-  assert.equal(calls[0].options.headers.Authorization, `Bearer ${TOKEN}`)
-  assert.equal(calls[0].options.headers['Content-Type'], 'application/json')
-  assert.deepEqual(JSON.parse(calls[0].options.body), { values: [['=SUM(E2:E)']] })
+  assert.equal(calls[1].options.method, 'PUT')
+  assert.equal(calls[1].options.headers.Authorization, `Bearer ${TOKEN}`)
+  assert.equal(calls[1].options.headers['Content-Type'], 'application/json')
+  assert.deepEqual(JSON.parse(calls[1].options.body), { values: [['=SUM(E2:E)']] })
 })
 
 test('an unknown action is refused before any request, and an empty action reads', async () => {
@@ -253,7 +253,7 @@ test('a refused token, forbidden access, bad request or other status is explaine
 })
 
 test('a write failure never reports the confirmation and names the setting to check', async () => {
-  const { calls, fetch } = recorder([json({ error: { code: 401, message: 'Invalid Credentials' } }, 401)])
+  const { calls, fetch } = recorder([valuesReply([HEADINGS]), json({ error: { code: 401, message: 'Invalid Credentials' } }, 401)])
   await assert.rejects(plugin.run({ action: 'Write total' }, config, depsFor(fetch).deps), error => {
     assert.match(error.message, /refused the access token \(HTTP 401\)/)
     assert.match(error.message, /`token` setting/)
@@ -261,7 +261,7 @@ test('a write failure never reports the confirmation and names the setting to ch
     assert.doesNotMatch(error.message, /Total written/)
     return true
   })
-  assert.equal(calls.length, 1)
+  assert.equal(calls.length, 2)
 })
 
 test('a custom base prefix falls through to the next path only on 404, and a missing spreadsheet is reported', async () => {
@@ -285,12 +285,12 @@ test('a custom base prefix falls through to the next path only on 404, and a mis
 })
 
 test('a write can also fall through a custom prefix on 404', async () => {
-  const { calls, fetch } = recorder([json({ error: { code: 404 } }, 404), updateReply()])
+  const { calls, fetch } = recorder([json({ error: { code: 404 } }, 404), valuesReply([HEADINGS]), updateReply()])
   const result = await plugin.run({ action: 'Write total' }, { ...config, baseUrl: 'http://sheets.test:4010/mock' }, depsFor(fetch).deps)
   assert.equal(result.notice, 'Total written')
-  assert.equal(calls.length, 2)
-  assert.equal(calls[1].options.method, 'PUT')
-  assert.equal(new URL(calls[1].url).pathname, '/mock/roster-full/values/Roster!I1')
+  assert.equal(calls.length, 3)
+  assert.equal(calls[2].options.method, 'PUT')
+  assert.equal(new URL(calls[2].url).pathname, '/mock/roster-full/values/Roster!I1')
 })
 
 test('429 and temporary server failures are retried with bounded backoff; Retry-After is honoured', async () => {
@@ -350,7 +350,7 @@ test('unreadable replies are errors, and a server error message never repeats th
   await assert.rejects(plugin.run({}, config, depsFor(garbage.fetch).deps), /could not be read as JSON\. No rows were loaded/)
   const wrongShape = recorder([json({ values: 'not rows' })])
   await assert.rejects(plugin.run({}, config, depsFor(wrongShape.fetch).deps), /expected a list of rows/)
-  const unclearWrite = recorder([new Response('not json', { status: 200 })])
+  const unclearWrite = recorder([valuesReply([HEADINGS]), new Response('not json', { status: 200 })])
   await assert.rejects(plugin.run({ action: 'Write total' }, config, depsFor(unclearWrite.fetch).deps), error => {
     assert.match(error.message, /may or may not have reached cell I1/)
     assert.doesNotMatch(error.message, /Total written/)
@@ -382,7 +382,7 @@ test('the route gives the screen the same answer as the operation and a readable
     await plugin.handle(req, res, cfg, deps)
     return res
   }
-  const { fetch } = recorder([valuesReply([HEADINGS, ['Maya Chen']]), updateReply()])
+  const { fetch } = recorder([valuesReply([HEADINGS, ['Maya Chen']]), valuesReply([HEADINGS]), updateReply()])
   const { deps } = depsFor(fetch)
   const ok = await call('POST', JSON.stringify({}), config, deps)
   assert.equal(ok.statusCode, 200)
@@ -426,4 +426,14 @@ test('the plugin registers roster_run and its route, and the tool refuses a miss
   assert.match(tools[0].description, /Roster tab/)
   assert.match(tools[0].description, /Write total/)
   await assert.rejects(tools[0].execute({}), /`token` setting/)
+})
+
+test('Write total refuses a moved Cost column and requires confirmation of exactly I1', async () => {
+  const moved = recorder([valuesReply([['Team', 'Name', 'Manager', 'Cost', 'Hours']])])
+  await assert.rejects(plugin.writeTotal(config, depsFor(moved.fetch).deps), /Cost heading in column E/)
+  assert.deepEqual(moved.calls.map(c => c.options.method), ['GET'])
+  for (const reply of [{ updatedRange: 'Roster!I1', updatedCells: 0 }, { updatedRange: 'Roster!I2', updatedCells: 1 }]) {
+    const { fetch } = recorder([valuesReply([HEADINGS]), json(reply)])
+    await assert.rejects(plugin.writeTotal(config, depsFor(fetch).deps), /did not confirm/)
+  }
 })

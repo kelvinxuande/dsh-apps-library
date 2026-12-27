@@ -297,6 +297,13 @@ test('mark read: a throttled PATCH is repeated with the same body after Retry-Af
   }
 })
 
+test('list rejects a conflicting message id before making any request', async () => {
+  const fetch = async () => assert.fail('unexpected network request')
+  for (const id of [{ messageId: 'm1' }, { id: 'm1' }]) {
+    await assert.rejects(plugin.run({ action: 'list', ...id }, config(), { fetch }), /list request cannot include/)
+  }
+})
+
 test('mark read: missing ids are refused locally and an unconfirmed or failed update never resolves', async () => {
   let calls = 0
   const fetch = async () => { calls += 1; return jsonResponse(200, { isRead: true }) }

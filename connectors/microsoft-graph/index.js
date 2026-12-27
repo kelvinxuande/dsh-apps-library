@@ -193,18 +193,27 @@ async function failureFor(response, action, token) {
  * Send one request, waiting and repeating it on throttling and temporary
  * failures. The request body is rebuilt by fetchImpl each time it is called.
  */
-async function sendWithRetry(url, init, { fetchImpl, sleep }, action, token) {
+function unconfirmedUpload(action, status) {
+  return new GraphError(`Microsoft Graph upload unconfirmed while ${action}: the final fragment may have been stored. The upload is unconfirmed; check the Handovers folder in OneDrive before uploading again.`, { status })
+}
+
+async function sendWithRetry(url, init, { fetchImpl, sleep }, action, token, finalFragment = false) {
   for (let retries = 0; ; retries += 1) {
     let response
     try {
       response = await fetchImpl(url, init)
     } catch (error) {
+      if (finalFragment) throw unconfirmedUpload(action)
       if (retries < MAX_RETRIES) {
         await sleep(500 * 2 ** retries)
         continue
       }
       const reason = typeof error?.cause?.code === 'string' ? ` (${error.cause.code})` : ''
       throw new GraphError(`Could not reach Microsoft Graph while ${action}${reason}. Check the network connection and the baseUrl setting, then try again.`)
+    }
+    if (finalFragment && response.status >= 500 && response.status !== 507) {
+      await discard(response)
+      throw unconfirmedUpload(action, response.status)
     }
     if (!RETRYABLE_STATUSES.has(response.status)) return response
     if (retries >= MAX_RETRIES) return response
@@ -350,7 +359,7 @@ async function sendFragments(uploadUrl, bytes, fileName, token, runtime, actionB
       'Content-Range': `bytes ${offset}-${last}/${total}`,
       'Content-Length': String(length),
     }
-    const response = await sendWithRetry(uploadUrl, { method: 'PUT', headers, body: fragment, redirect: 'error' }, { fetchImpl, sleep }, action, token)
+    const response = await sendWithRetry(uploadUrl, { method: 'PUT', headers, body: fragment, redirect: 'error' }, { fetchImpl, sleep }, action, token, isFinal)
     if (response.status === 404) {
       await discard(response)
       throw new UploadSessionGoneError('The upload session expired or disappeared.')

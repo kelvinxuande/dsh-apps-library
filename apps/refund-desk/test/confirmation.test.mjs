@@ -52,8 +52,11 @@ function account(charges, onWrite) {
   return { fetch, reads, writes }
 }
 
-const tokenFor = (charge, remaining = charge.amount - (charge.amount_refunded ?? 0)) =>
-  plugin.confirmationCodeFor(charge.id, charge.currency, remaining)
+const approve = async () => true
+const tokenFor = async charge => {
+  const { fetch } = account(() => [charge])
+  return (await plugin.previewRefund(charge.id, config(), { fetch })).confirmation
+}
 
 // ---------------------------------------------------------------------------------------------
 // Preview: read-only, exact remaining amount, currency and charge id.
@@ -68,8 +71,7 @@ test('preview: a partially refunded USD charge shows the exact remaining amount,
   assert.equal(preview.remaining, 3500)
   assert.equal(preview.remainingMinorUnits, 3500)
   assert.equal(preview.remainingAmount, '$35.00')
-  assert.equal(preview.confirmation, 'refund-desk:confirm:ch_part:usd:USD:3500')
-  assert.equal(preview.confirmation, plugin.confirmationCodeFor('ch_part', 'usd', 3500))
+  assert.match(preview.confirmation, /^[a-f0-9-]{36}$/)
   assert.equal(preview.requiresConfirmation, true)
   // The original amount stays on the row; the preview is where the remaining amount is named.
   assert.equal(preview.rows, undefined)
@@ -98,7 +100,7 @@ test('preview: amounts are formatted in the charge\'s own currency with Stripe\'
   assert.equal(eurPreview.currency, 'eur')
   assert.equal(eurPreview.remaining, 4000)
   assert.equal(eurPreview.remainingAmount, '€40.00')
-  assert.equal(eurPreview.confirmation, 'refund-desk:confirm:ch_eur:eur:EUR:4000')
+  assert.match(eurPreview.confirmation, /^[a-f0-9-]{36}$/)
   assert.match(eurPreview.summary, /€40\.00 EUR/)
   assert.match(eurPreview.summary, /€45\.00 EUR/)
   assert.match(eurPreview.summary, /€5\.00 EUR has already been refunded/)
@@ -110,7 +112,7 @@ test('preview: amounts are formatted in the charge\'s own currency with Stripe\'
   const jpyPreview = await plugin.run({ action: 'preview', chargeId: 'ch_jpy' }, config(), { fetch: jpyAccount.fetch })
   assert.equal(jpyPreview.remaining, 4500)
   assert.equal(jpyPreview.remainingAmount, '¥4,500')
-  assert.equal(jpyPreview.confirmation, 'refund-desk:confirm:ch_jpy:jpy:JPY:4500')
+  assert.match(jpyPreview.confirmation, /^[a-f0-9-]{36}$/)
   assert.match(jpyPreview.summary, /¥4,500 JPY/)
   assert.match(jpyPreview.summary, /4500 minor units of JPY/)
   assert.equal(jpyAccount.writes.length, 0)
@@ -122,7 +124,7 @@ test('preview: amounts are formatted in the charge\'s own currency with Stripe\'
   assert.equal(kwdPreview.remaining, 4000)
   assert.match(kwdPreview.remainingAmount, /4\.000/)
   assert.match(kwdPreview.remainingAmount, /KWD|KD/)
-  assert.equal(kwdPreview.confirmation, 'refund-desk:confirm:ch_kwd:kwd:KWD:4000')
+  assert.match(kwdPreview.confirmation, /^[a-f0-9-]{36}$/)
   assert.match(kwdPreview.summary, /4000 minor units of KWD/)
   assert.equal(kwdAccount.writes.length, 0)
 })
@@ -236,7 +238,7 @@ test('currency: a listing, a preview or a confirmed refund touching an ISK or UG
     await assert.rejects(plugin.run({ action: 'preview', chargeId: `ch_${currency}` }, cfg, { fetch }), /not supported for amounts/)
     // Even the correct-looking code for the good charge cannot be confirmed while the account's
     // charges cannot be read with a known minor unit: nothing is written.
-    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_good', confirmation: tokenFor(good) }, cfg, { fetch }), /not supported for amounts/)
+    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_good', confirmation: await tokenFor(good) }, cfg, { fetch }), /not supported for amounts/)
     assert.equal(writes.length, 0, `${currency}: no write is attempted`)
   }
 })
@@ -248,7 +250,7 @@ test('currency: a listing, a preview or a confirmed refund touching an ISK or UG
 test('confirmation: a refund without an explicit matching confirmation string is refused before any request', async () => {
   let calls = 0
   const fetch = async () => { calls += 1; return jsonResponse(200, { data: [chargeOf('ch_1')], has_more: false }) }
-  const token = tokenFor(chargeOf('ch_1'))
+  const token = await tokenFor(chargeOf('ch_1'))
   for (const missing of [undefined, null, '', '   ', '\n\t']) {
     await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', ...(missing === undefined ? {} : { confirmation: missing }) }, config(), { fetch }), error => {
       assert.match(error.message, /Refund for ch_1 was not attempted because it has not been confirmed/)
@@ -276,7 +278,7 @@ test('confirmation: a refund without an explicit matching confirmation string is
   assert.equal(calls, 0)
 })
 
-test('confirmation: an invented code, or one for another charge, amount or currency, is refused after a read with no write', async () => {
+test('confirmation: an invented code, or one for another charge, amount or currency, is refused during local validation with no write', async () => {
   const target = chargeOf('ch_1', { amount: 4500, amount_refunded: 0, currency: 'usd' })
   const { fetch, reads, writes } = account(() => [target])
   const invented = [
@@ -301,17 +303,15 @@ test('confirmation: an invented code, or one for another charge, amount or curre
     const before = writes.length
     await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation }, config(), { fetch }), error => {
       assert.match(error.message, /The confirmation does not match charge ch_1 as it stands now/)
-      assert.match(error.message, /charge id, currency and exact remaining amount must match the refund preview/)
-      assert.match(error.message, /\$45\.00 USD remains/)
       assert.match(error.message, /No refund was sent\./)
-      assert.match(error.message, /Preview the refund again/)
+      assert.match(error.message, /fresh preview/)
       assert.equal(error.message.includes(KEY), false)
       return true
     }, `confirmation ${JSON.stringify(confirmation)}`)
     assert.equal(writes.length, before, `no write for ${JSON.stringify(confirmation)}`)
   }
   assert.equal(writes.length, 0)
-  assert.equal(reads.length, invented.length, 'each refused confirmation re-read the charge as it stands now')
+  assert.equal(reads.length, 0, 'unknown codes are rejected locally')
 })
 
 test('confirmation: a stale preview is refused when the charge changed, disappeared or was refunded before confirmation', async () => {
@@ -320,9 +320,12 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
   const state = { charges: [live] }
   const { fetch, reads, writes } = account(() => state.charges)
   const stale = await plugin.run({ action: 'preview', chargeId: 'ch_part' }, config(), { fetch })
+  const currencyPreview = await tokenFor(live)
+  const missingPreview = await tokenFor(live)
+  const refundedPreview = await tokenFor(live)
   assert.equal(stale.remaining, 4500)
   assert.equal(stale.remainingAmount, '$45.00')
-  assert.equal(stale.confirmation, 'refund-desk:confirm:ch_part:usd:USD:4500')
+  assert.match(stale.confirmation, /^[a-f0-9-]{36}$/)
 
   // Someone else refunded $10.00 in between: the previewed target is no longer what Stripe holds.
   state.charges = [chargeOf('ch_part', { amount: 4500, amount_refunded: 1000, currency: 'usd' })]
@@ -336,7 +339,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
 
   // The currency changed in between.
   state.charges = [chargeOf('ch_part', { amount: 4500, amount_refunded: 0, currency: 'eur' })]
-  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: stale.confirmation }, config(), { fetch }), error => {
+  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: currencyPreview }, config(), { fetch }), error => {
     assert.match(error.message, /The confirmation does not match charge ch_part as it stands now/)
     assert.match(error.message, /€45\.00 EUR remains/)
     return true
@@ -345,7 +348,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
 
   // The charge was removed from the account.
   state.charges = []
-  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: stale.confirmation }, config(), { fetch }), error => {
+  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: missingPreview }, config(), { fetch }), error => {
     assert.match(error.message, /Charge ch_part was not found in this Stripe account, so no refund was sent/)
     return true
   })
@@ -353,7 +356,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
 
   // The charge was refunded in full elsewhere.
   state.charges = [chargeOf('ch_part', { amount: 4500, amount_refunded: 4500, currency: 'usd' })]
-  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: stale.confirmation }, config(), { fetch }), error => {
+  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: refundedPreview }, config(), { fetch }), error => {
     assert.match(error.message, /Charge ch_part has already been refunded in full/)
     assert.match(error.message, /\$45\.00 USD refunded of \$45\.00 USD/)
     assert.match(error.message, /no refund was sent/)
@@ -367,7 +370,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
   state.charges = [chargeOf('ch_part', { amount: 4500, amount_refunded: 1000, currency: 'usd' })]
   const fresh = await plugin.run({ action: 'preview', chargeId: 'ch_part' }, config(), { fetch })
   assert.equal(fresh.remainingAmount, '$35.00')
-  assert.equal(fresh.confirmation, 'refund-desk:confirm:ch_part:usd:USD:3500')
+  assert.match(fresh.confirmation, /^[a-f0-9-]{36}$/)
   await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: stale.confirmation }, config(), { fetch }), /does not match charge ch_part as it stands now/)
   assert.equal(writes.length, 0)
 
@@ -381,7 +384,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
     return jsonResponse(200, succeededRefund('ch_part', 3500))
   }
   const writing = account(() => state.charges, onWrite)
-  const confirmed = await plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: fresh.confirmation }, config(), { fetch: writing.fetch })
+  const confirmed = await plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: fresh.confirmation }, config(), { approve, fetch: writing.fetch })
   assert.deepEqual(confirmed, { summary: 'Refunded ch_part in full.', refundedId: 'ch_part', refundId: 're_ch_part', alreadyRefunded: false })
   assert.equal(writing.reads.length, 1)
   assert.equal(writing.writes.length, 1)
@@ -391,7 +394,7 @@ test('confirmation: a stale preview is refused when the charge changed, disappea
 
   // Once the account shows the charge fully refunded, the same confirmation is refused with no
   // second write: the code is bound to the remaining amount as it stood.
-  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: fresh.confirmation }, config(), { fetch: writing.fetch }), /already been refunded in full/)
+  await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_part', confirmation: fresh.confirmation }, config(), { approve, fetch: writing.fetch }), /fresh preview/)
   assert.equal(writing.writes.length, 1, 'no second refund is written')
 })
 
@@ -416,7 +419,7 @@ test('confirmation: a listing failure while confirming is reported and nothing i
 test('confirmation: the exact code returned by the preview is accepted with surrounding whitespace and the action in any case', async () => {
   const { fetch, writes } = account(() => [chargeOf('ch_ok')], async (target, init, body) => jsonResponse(200, succeededRefund(body.get('charge'), 4500)))
   const preview = await plugin.run({ action: 'preview', chargeId: 'ch_ok' }, config(), { fetch })
-  const result = await plugin.run({ action: '  ReFuNd  ', chargeId: ' ch_ok ', confirmation: `  ${preview.confirmation}\n` }, config(), { fetch })
+  const result = await plugin.run({ action: '  ReFuNd  ', chargeId: ' ch_ok ', confirmation: `  ${preview.confirmation}\n` }, config(), { fetch, approve })
   assert.deepEqual(result, { summary: 'Refunded ch_ok in full.', refundedId: 'ch_ok', refundId: 're_ch_ok', alreadyRefunded: false })
   assert.equal(writes.length, 1)
   assert.equal(writes[0].init.body, 'charge=ch_ok')
@@ -428,7 +431,6 @@ test('confirmation: the exact code returned by the preview is accepted with surr
 
 test('already refunded: a refusal whose free text says "already refunded" is not a refund and never marks the charge', async () => {
   const charge = chargeOf('ch_1')
-  const token = tokenFor(charge)
   const refusals = [
     [{ type: 'invalid_request_error', message: 'This charge has already been refunded.' }, /Stripe refused the refund for ch_1 \(HTTP 400\): This charge has already been refunded\./],
     [{ type: 'invalid_request_error', code: 'card_declined', message: 'Charge ch_1 has already been refunded.' }, /card_declined: Charge ch_1 has already been refunded\./],
@@ -439,7 +441,7 @@ test('already refunded: a refusal whose free text says "already refunded" is not
   ]
   for (const [error, pattern] of refusals) {
     const { fetch, writes } = account(() => [charge], async () => jsonResponse(400, { error }))
-    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: token }, config(), { fetch }), thrown => {
+    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: await tokenFor(charge) }, config(), { approve, fetch }), thrown => {
       assert.match(thrown.message, pattern, JSON.stringify(error))
       assert.equal(thrown.outcome, undefined, 'a refusal is not a pending or unknown refund')
       assert.equal(thrown.refundedId, undefined)
@@ -454,11 +456,10 @@ test('already refunded: a refusal whose free text says "already refunded" is not
 
 test('already refunded: only HTTP 400 with the exact code charge_already_refunded counts, and only when it does not name another charge', async () => {
   const charge = chargeOf('ch_1')
-  const token = tokenFor(charge)
   // The exact code on a different status is not the already-refunded outcome.
   for (const status of [402, 409, 500]) {
     const { fetch } = account(() => [charge], async () => jsonResponse(status, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'This charge has already been refunded.' } }))
-    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: token }, config(), { fetch, sleep: async () => {} }), error => {
+    await assert.rejects(plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: await tokenFor(charge) }, config(), { approve, fetch, sleep: async () => {} }), error => {
       assert.equal(error.outcome, status === 500 ? 'unknown' : undefined)
       assert.equal(error.refundedId, undefined)
       assert.doesNotMatch(error.message, /^Refunded/)
@@ -467,7 +468,7 @@ test('already refunded: only HTTP 400 with the exact code charge_already_refunde
   }
   // The exact code on HTTP 400 for this charge is the one already-refunded answer Stripe gives.
   const generic = account(() => [charge], async () => jsonResponse(400, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'This charge has already been refunded.' } }))
-  const result = await plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: token }, config(), { fetch: generic.fetch })
+  const result = await plugin.run({ action: 'refund', chargeId: 'ch_1', confirmation: await tokenFor(charge) }, config(), { approve, fetch: generic.fetch })
   assert.equal(result.refundedId, 'ch_1')
   assert.equal(result.alreadyRefunded, true)
   assert.equal(result.refundId, '')
@@ -481,7 +482,12 @@ test('already refunded: only HTTP 400 with the exact code charge_already_refunde
 
 test('tool: the agent previews the target, must obtain the matching confirmation, and only then writes', async () => {
   const tools = []
+  const questions = { ask: async ({ questions }) => {
+    assert.match(questions[0].question, /€35.00 EUR .*ch_tool/)
+    return { answers: [{ id: questions[0].id, selected: ['Confirm refund'] }] }
+  } }
   plugin.apply({
+    get: name => name === 'userQuestions' ? questions : undefined,
     tools: { register: tool => { tools.push(tool); return () => {} } },
     effect: start => start(),
     inject: () => {},
@@ -504,7 +510,7 @@ test('tool: the agent previews the target, must obtain the matching confirmation
     assert.equal(preview.remainingMinorUnits, 3500)
     assert.equal(preview.remainingAmount, '€35.00')
     assert.equal(preview.requiresConfirmation, true)
-    assert.equal(preview.confirmation, 'refund-desk:confirm:ch_tool:eur:EUR:3500')
+    assert.match(preview.confirmation, /^[a-f0-9-]{36}$/)
     assert.match(preview.summary, /€35\.00 EUR/)
     assert.match(preview.summary, /No refund has been sent\./)
     assert.match(preview.summary, /explicit confirmation/)
@@ -524,7 +530,7 @@ test('tool: the agent previews the target, must obtain the matching confirmation
     assert.equal(reads.length, before, 'an unconfirmed refund does not even read Stripe')
     assert.equal(writes.length, 0)
 
-    // 3. A made-up or stale confirmation is refused after a read, with no write.
+    // 3. A made-up or stale confirmation is refused locally, with no write.
     for (const confirmation of ['yes', 'refund-desk:confirm:ch_tool:eur:EUR:4500', 'refund-desk:confirm:ch_other:eur:EUR:3500']) {
       const refused = await tools[0].execute({ action: 'refund', chargeId: 'ch_tool', confirmation })
       assert.equal(refused.refundedId, undefined)
@@ -533,7 +539,7 @@ test('tool: the agent previews the target, must obtain the matching confirmation
     }
     assert.equal(writes.length, 0)
 
-    // 4. The exact code from the preview confirms the refund; the tool reports Stripe's answer.
+    // 4. The host asks for approval after checking the exact code; the tool reports Stripe's answer.
     const confirmed = await tools[0].execute({ action: 'refund', chargeId: 'ch_tool', confirmation: preview.confirmation })
     assert.deepEqual(confirmed, { summary: 'Refunded ch_tool in full.', refundedId: 'ch_tool', refundId: 're_tool', alreadyRefunded: false })
     assert.equal(writes.length, 1)
@@ -564,4 +570,19 @@ test('tool: its description tells the agent to show the exact target and wait fo
   for (const field of ['chargeId', 'currency', 'remaining', 'remainingMinorUnits', 'remainingAmount', 'confirmation', 'requiresConfirmation']) {
     assert.ok(output.schema.properties[field], `output schema declares ${field}`)
   }
+})
+
+test('the host requires a fresh decision for each preview and consumes it once', async () => {
+  const { fetch, writes } = account(() => [chargeOf('ch_1')])
+  const preview = () => plugin.previewRefund('ch_1', config(), { fetch })
+  const refund = (confirmation, approve) => plugin.refundCharge('ch_1', confirmation, config(), { fetch, approve })
+  const { confirmation } = await preview()
+  await assert.rejects(refund(confirmation), /has not been confirmed/)
+  await assert.rejects(refund(confirmation, approve), /fresh preview/)
+  await assert.rejects(refund((await preview()).confirmation, async () => false), /has not been confirmed/)
+  assert.equal(writes.length, 0)
+  const next = await preview()
+  const results = await Promise.allSettled([refund(next.confirmation, approve), refund(next.confirmation, approve)])
+  assert.deepEqual(results.map(r => r.status), ['fulfilled', 'rejected'])
+  assert.equal(writes.length, 1)
 })

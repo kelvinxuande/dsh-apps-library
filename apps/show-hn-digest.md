@@ -6,6 +6,8 @@ dsh: '>=0.3.0-rc.4 <0.4.0'
 checked: 2026-12-27
 ---
 
+> **Maintenance, 2026-12-27 — `0.1.3`, proposed.** Concurrent summaries share work only for the same story revision. Late completions cannot replace a newer saved summary. Earlier trials describe older revisions. This revision needs a fresh Apps Agent trial.
+
 # Show HN Digest
 
 > **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.1` was bumped to `0.1.2` to ground summaries in bounded top-level reader comments and cache them safely. Missing or stale summaries now read the story's first 8 `kids` through the connector's `getItem`, keep at most 8 usable comments (600 characters each, 2400 total, author names 80), skip deleted, dead, mismatched or non-comment replies, and never fetch nested replies. Comments are untrusted prompt data; the author's description and the community's comments are kept distinct; with no usable comments the prompt uses the story fields alone. A comment-read failure such as HTTP 503 fails only that story as `Summary failed`, with no title-only fallback or automatic retry. Progress wording is now `N of M summarised`, and the control reads `Retry summary`. Saved rows carry a SHA-256 fingerprint of id, title, link, author, post text and `kids`; points and comment count are excluded. Rows from schema version 1 remain readable but are stale. The same folder also includes the earlier `0.1.0` → `0.1.1` request-reader change: the plugin now uses `dsh-apps request reader v2`, collecting request chunks as bytes, checking the received byte count against the same limit and decoding strict UTF-8.

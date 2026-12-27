@@ -7,6 +7,8 @@ checked: 2026-12-27
 target: baseline-widely
 ---
 
+> **Maintenance, 2026-12-27 — `0.1.2`, proposed.** A list request with a message ID is refused before any request. The ID-only tool still marks a message read. Earlier trials describe older revisions. This revision needs a fresh Apps Agent trial.
+
 # Inbox Triage
 
 > **Maintenance pass, 2026-12-27 — `proposed`, not re-trialled.** Version `0.1.0` was bumped to `0.1.1` for one change: the plugin's HTTP request-body reader now uses the agreed `dsh-apps request reader v2` template. It collects each request chunk as bytes and checks the received byte count, instead of JavaScript string length, against the same limit, then decodes the bytes as strict (fatal) UTF-8. Oversized requests still get the same 413 message, and invalid UTF-8 now reaches the handler's existing error path instead of being silently replaced. No other behaviour changed.

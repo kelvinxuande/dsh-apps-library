@@ -46,6 +46,7 @@ const findAll = (node, predicate, found = []) => {
  */
 function mount({ charges, control = {} }) {
   const calls = []
+  const previews = []
   const stripeCalls = []
   const routeFetch = async (url, init = {}) => {
     assert.equal(url, plugin.ROUTE, 'the screen calls only its own route')
@@ -53,11 +54,12 @@ function mount({ charges, control = {} }) {
     assert.equal(init.headers['content-type'], 'application/json')
     const body = JSON.parse(init.body)
     calls.push(body)
-    const req = Object.assign(Readable.from([init.body]), { method: init.method })
+    const req = Object.assign(Readable.from([init.body]), { method: init.method, headers: init.headers })
     let raw = ''
     const res = { headers: {}, setHeader() {}, end(text) { raw = text } }
     await plugin.handle(req, res, { apiKey: KEY, baseUrl: BASE }, { fetch: stripeFetch, sleep: async () => {} })
     const parsed = JSON.parse(raw)
+    if (body.action === 'preview') previews.push(parsed.confirmation)
     return { ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json: async () => parsed }
   }
   const stripeFetch = async (url, init = {}) => {
@@ -185,7 +187,7 @@ function mount({ charges, control = {} }) {
   if (renderError) throw renderError
 
   return {
-    calls,
+    calls, previews,
     stripeCalls,
     registration,
     settle,
@@ -208,7 +210,7 @@ function mount({ charges, control = {} }) {
     async click(node) {
       assert.ok(node, 'the control to press exists')
       assert.equal(node.props.disabled === true, false, `control "${textContent(node)}" is enabled`)
-      const result = node.props.onClick?.()
+      const result = node.props.onClick?.({ nativeEvent: { isTrusted: true } })
       if (result && typeof result.then === 'function') await result
       await settle()
       if (renderError) throw renderError
@@ -311,12 +313,14 @@ test('screen: only Confirm refund writes, with the preview\'s matching confirmat
   assert.equal(screen.stripeCalls.some(call => call.method === 'POST'), false)
   const confirm = screen.button('Confirm refund')
   assert.ok(confirm)
+  await confirm.props.onClick({ nativeEvent: { isTrusted: false } })
+  assert.equal(screen.stripeCalls.some(call => call.method === 'POST'), false)
   await screen.click(confirm)
 
   assert.deepEqual(screen.calls, [
     { action: 'list' },
     { action: 'preview', chargeId: 'ch_part' },
-    { action: 'Refund', chargeId: 'ch_part', confirmation: 'refund-desk:confirm:ch_part:usd:USD:3500' },
+    { action: 'Refund', chargeId: 'ch_part', confirmation: screen.previews[0] },
   ])
   const posts = screen.stripeCalls.filter(call => call.method === 'POST')
   assert.equal(posts.length, 1, 'exactly one refund is written')
@@ -324,7 +328,7 @@ test('screen: only Confirm refund writes, with the preview\'s matching confirmat
   assert.equal(posts[0].body, 'charge=ch_part', 'only the charge id is sent; Stripe refunds the remaining $35.00')
   assert.equal(posts[0].idempotencyKey, 'refund-desk-full-ch_part')
   const confirmation = screen.calls[2].confirmation
-  assert.equal(confirmation, 'refund-desk:confirm:ch_part:usd:USD:3500', 'the exact code from the preview is what is confirmed')
+  assert.equal(confirmation, screen.previews[0], 'the exact code from the preview is what is confirmed')
   assert.equal(screen.calls[2].chargeId, 'ch_part')
   assert.equal(screen.calls[2].action, 'Refund')
 

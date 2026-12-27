@@ -1,6 +1,6 @@
 {
   "name": "refund-desk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Shows Stripe charges with their descriptions, customer ids and amounts, previews the exact remaining amount in its currency, and refunds a charge in full only after you confirm, with an idempotency key.",
   "type": "module",

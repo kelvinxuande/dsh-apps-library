@@ -18,6 +18,7 @@
  * a lost response receives Stripe's saved reply; a charge already refunded elsewhere gives Stripe's
  * `charge_already_refunded` error, which is reported as the refunded outcome it is.
  */
+import { randomUUID } from 'node:crypto'
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 
@@ -614,14 +615,23 @@ function normalizedChargeId(chargeId) {
   return id
 }
 
-/**
- * The exact confirmation code for one refund target: the charge id, its Stripe currency code and
- * the integer remaining amount in that currency's minor units. It is derived only from what a
- * read-only preview just showed, and a confirmed refund recomputes it from the charge as it
- * stands now, so a stale or invented code never writes.
- */
-export function confirmationCodeFor(chargeId, currency, remaining) {
-  return `refund-desk:confirm:${chargeId}:${String(currency).toLowerCase()}:${String(currency).toUpperCase()}:${remaining}`
+// A preview is scoped to the originating host surface and account. The code
+// identifies the preview. Only the host can authorize a write against it.
+const previews = new Map()
+const previewLifetime = 5 * 60_000
+const screen = Symbol('refund-desk screen')
+
+function issuePreview(config, deps, chargeId, currency, remaining) {
+  const now = Date.now()
+  for (const [code, preview] of previews) {
+    if (preview.expires <= now) previews.delete(code)
+  }
+  const code = randomUUID()
+  previews.set(code, {
+    chargeId, currency, remaining, root: apiRoot(config), apiKey: apiKeyOf(config),
+    scope: deps.scope, expires: now + previewLifetime,
+  })
+  return code
 }
 
 const minorUnitsOf = (currency, amount) => `${amount} minor units of ${currency.toUpperCase()}`
@@ -660,7 +670,7 @@ export async function previewRefund(chargeId, config = {}, deps = {}) {
   const upper = currency.toUpperCase()
   if (facts.refunded || facts.remaining <= 0) throw nothingToRefundError(found, 'previewed')
   const remainingAmount = formatAmount(facts.remaining, currency)
-  const token = confirmationCodeFor(id, currency, facts.remaining)
+  const token = issuePreview(config, deps, id, currency, facts.remaining)
   const prior = facts.refundedAmount > 0
     ? ` The original charge was ${row.Amount} ${upper}; ${formatAmount(facts.refundedAmount, currency)} ${upper} has already been refunded, leaving ${remainingAmount} ${upper}.`
     : ''
@@ -682,7 +692,7 @@ const confirmationRequired = id => new Error(`Refund for ${id} was not attempted
 /**
  * Refund one charge in full with an idempotent POST, only after an explicit confirmation that
  * matches the charge as it stands now. The charge is read again first: its id, currency and exact
- * remaining amount must produce the same confirmation code the preview showed the user. A missing,
+ * remaining amount must match the single-use preview held by the host. A missing,
  * invented, stale or mismatched confirmation is refused before any write request. No `amount` is
  * sent: Stripe then returns all of the charge that has not been refunded yet. Only a validated
  * `succeeded` refund for this charge resolves; pending, failed and unknown outcomes reject with a
@@ -700,6 +710,14 @@ export async function refundCharge(chargeId, confirmation, config = {}, deps = {
     throw new Error('The confirmation must be the exact confirmation code returned by a refund preview for this charge. No refund has been sent.')
   }
   const given = confirmation.trim()
+  const preview = previews.get(given)
+  if (!preview || preview.expires <= Date.now() || preview.scope !== deps.scope ||
+      preview.chargeId !== id || preview.root !== root || preview.apiKey !== apiKey) {
+    throw new Error(`The confirmation does not match charge ${id} as it stands now. No refund was sent. Request a fresh preview.`)
+  }
+  // Claim synchronously before any await. A retry, cancellation or failed read
+  // requires a new preview and decision. Retries inside requestRefund share a key.
+  previews.delete(given)
   const details = await accountDetails(config, deps)
   const found = details.find(item => item.row.id === id)
   if (!found) throw new Error(`Charge ${id} was not found in this Stripe account, so no refund was sent. Reload the charges and choose a charge from the list.`)
@@ -707,10 +725,12 @@ export async function refundCharge(chargeId, confirmation, config = {}, deps = {
   const currency = row.currency
   const upper = currency.toUpperCase()
   if (facts.refunded || facts.remaining <= 0) throw nothingToRefundError(found, 'sent')
-  const expected = confirmationCodeFor(id, currency, facts.remaining)
-  if (given !== expected) {
+  if (preview.currency !== currency || preview.remaining !== facts.remaining) {
     throw new Error(`The confirmation does not match charge ${id} as it stands now: the charge id, currency and exact remaining amount must match the refund preview the user confirmed (${formatAmount(facts.remaining, currency)} ${upper} remains). No refund was sent. Preview the refund again, show the user the current charge id, currency and remaining amount, and ask for their explicit confirmation.`)
   }
+  const target = { chargeId: id, currency: upper, remaining: facts.remaining, remainingAmount: formatAmount(facts.remaining, currency) }
+  if ((await deps.approve?.(target)) !== true) throw confirmationRequired(id)
+  if (preview.expires <= Date.now()) throw confirmationRequired(id)
   const key = `${root}\u0000${apiKey}\u0000${id}`
   const running = inFlightRefunds.get(key)
   if (running) return running
@@ -858,7 +878,11 @@ export async function handle(req, res, config = Config({}), deps = {}) {
     if (sent === null || typeof sent !== 'object' || Array.isArray(sent)) {
       return reply(400, { error: 'The request body must be a JSON object.' })
     }
-    reply(200, await run(sent, config, deps))
+    // The screen sends its decision separately from the preview. A normal
+    // request carrying only the preview code cannot authorize a refund.
+    const approve = () => req.headers?.['x-refund-decision'] === 'confirm' &&
+      (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin')
+    reply(200, await run(sent, config, { ...deps, scope: screen, approve }))
   } catch (error) {
     const body = { error: String(error?.message ?? error) }
     if (typeof error?.outcome === 'string') body.outcome = error.outcome
@@ -866,10 +890,27 @@ export async function handle(req, res, config = Config({}), deps = {}) {
   }
 }
 
+async function approveRefund(ctx, exec, target) {
+  const questions = ctx.get?.('userQuestions')
+  if (!questions?.ask || exec.signal?.aborted) return false
+  const id = randomUUID()
+  const label = 'Confirm refund'
+  const { answers } = await questions.ask({
+    agent: exec.agent, signal: exec.signal,
+    questions: [{
+      id, header: 'Refund Desk',
+      question: `Refund ${target.remainingAmount} ${target.currency} (${target.remaining} minor units) for charge ${target.chargeId}?`,
+      options: [{ label: 'Cancel' }, { label }],
+    }],
+  })
+  const answer = answers?.find(item => item.id === id)
+  return !exec.signal?.aborted && answer?.selected?.length === 1 && answer.selected[0] === label && !answer.custom?.trim()
+}
+
 export function apply(ctx, config = Config({})) {
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'refund_desk_run',
-    description: 'Work with the Stripe account configured for Refund Desk. With no action, or action "list", it reads every page of charges and lists them as rows with each charge id, description, customer id, amount formatted in the charge\'s own currency, and whether it is already refunded; the summary is "N charges". Refunding is a write that requires the user\'s explicit confirmation. First call with action "preview" (any letter case) and one chargeId: a preview writes nothing, and returns the charge id, the currency code, the exact remaining amount in minor units and formatted in the charge\'s own currency, and a confirmation code. Show the user those exact details and ask the user to confirm before doing anything else. Only if the user explicitly confirms, call again with action "refund": to refund one unrefunded charge in full, you must pass both action "refund" (any letter case) and its chargeId explicitly, plus the matching confirmation code exactly as the preview returned it. Never invent a confirmation code or pass one the user did not confirm. A refund without a confirmation, with a code that does not match the charge as it stands now, or with a stale code for a different charge id, currency or remaining amount is refused before any write; a bare chargeId, action "list" with a chargeId or confirmation, action "preview" with a confirmation, an alias such as "id", extra fields or a non-string chargeId are refused before any request. The refund is idempotent and the answer says "Refunded <chargeId> in full." only when Stripe confirms a succeeded refund for that charge; pending and unknown outcomes are reported separately and never as refunded. Do not use for any other Stripe resource.',
+    description: 'Work with the Stripe account configured for Refund Desk. With no action, or action "list", it reads every page of charges and lists them as rows with each charge id, description, customer id, amount formatted in the charge\'s own currency, and whether it is already refunded; the summary is "N charges". Refunding is a write that requires the user\'s explicit confirmation. First call with action "preview" (any letter case) and one chargeId: a preview writes nothing, and returns the charge id, the currency code, the exact remaining amount in minor units and formatted in the charge\'s own currency, and a confirmation code. Show the user those exact details and ask the user to confirm before doing anything else. Only if the user explicitly confirms, call again with action "refund": to refund one unrefunded charge in full, you must pass both action "refund" (any letter case) and its chargeId explicitly, plus the matching confirmation code exactly as the preview returned it. Never invent a confirmation code or pass one the user did not confirm. The Harness asks the user directly before each write. A cancelled or unavailable approval stops the refund. A refund without a confirmation, with a code that does not match the charge as it stands now, or with a stale code for a different charge id, currency or remaining amount is refused before any write; a bare chargeId, action "list" with a chargeId or confirmation, action "preview" with a confirmation, an alias such as "id", extra fields or a non-string chargeId are refused before any request. The refund is idempotent and the answer says "Refunded <chargeId> in full." only when Stripe confirms a succeeded refund for that charge; pending and unknown outcomes are reported separately and never as refunded. Do not use for any other Stripe resource.',
     parameters: {
       action: { type: 'string', description: 'Optional. "list" (or leave out, with no chargeId or confirmation) to list every charge; "preview" (any letter case) with one chargeId to read the exact remaining amount, currency and charge id and get a confirmation code without writing; "refund" (any letter case) with that same chargeId and the matching confirmation code to refund the remaining amount in full. A chargeId without an explicit action is refused.' },
       chargeId: { type: 'string', description: 'Optional. The one Stripe charge id (ch_...) from a refund_desk_run listing, for action "preview" or "refund". Leave it out to list.' },
@@ -900,9 +941,12 @@ export function apply(ctx, config = Config({})) {
       },
       render: (_args, value) => [{ type: 'text', text: agentText(value) }],
     },
-    async execute(args) {
+    async execute(args, exec = {}) {
       try {
-        return await run(args ?? {}, config)
+        return await run(args ?? {}, config, {
+          scope: exec.agent ?? ctx,
+          approve: target => approveRefund(ctx, exec, target),
+        })
       } catch (error) {
         // Return a refusal in words the model can act on, with the same output shape. A pending,
         // failed or unknown refund keeps its outcome so it is not read as a completed refund.

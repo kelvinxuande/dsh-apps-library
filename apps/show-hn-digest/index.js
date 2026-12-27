@@ -415,6 +415,8 @@ export function createRuntime(ctx, config = Config({})) {
     source: undefined,
     posts: new Map(),
     inFlight: new Map(),
+    latestRevision: new Map(),
+    writes: new Map(),
     failOnce: parseIds(config?.trialFailSummaryOnceFor),
     refuse: parseIds(config?.trialRefuseSummaryFor),
     refuseAll: refuseRaw === '*',
@@ -461,16 +463,28 @@ export function savedSummary(runtime, postOrId) {
   return lines
 }
 
-async function persistSummary(runtime, post, lines) {
+async function persistSummary(runtime, post, lines, revision) {
   if (!runtime.domain) throw storageFailure(runtime)
   try {
-    await runtime.domain.table('summaries').put(String(post.id), {
-      postId: post.id,
-      title: post.title,
-      lines,
-      createdAt: new Date().toISOString(),
-      fingerprint: storyFingerprint(post),
+    // Serialize writes per story so a write already in progress finishes
+    // before a newer revision can replace it.
+    const prior = runtime.writes.get(post.id) ?? Promise.resolve()
+    const write = prior.catch(() => {}).then(async () => {
+      if (runtime.latestRevision.get(post.id) !== revision) return
+      await runtime.domain.table('summaries').put(String(post.id), {
+        postId: post.id,
+        title: post.title,
+        lines,
+        createdAt: new Date().toISOString(),
+        fingerprint: revision,
+      })
     })
+    runtime.writes.set(post.id, write)
+    try {
+      await write
+    } finally {
+      if (runtime.writes.get(post.id) === write) runtime.writes.delete(post.id)
+    }
   } catch (error) {
     throw new Error(`The summary was written but could not be saved (${reasonText(error)}). Try again in a moment.`)
   }
@@ -530,7 +544,7 @@ export async function fetchTopLevelComments(runtime, post) {
 }
 
 /** Write one missing summary with the Harness's model and save it. May throw with the reason. */
-async function generateAndSave(runtime, post) {
+async function generateAndSave(runtime, post, revision) {
   await storageSettled(runtime)
   if (runtime.refuseAll || runtime.refuse.has(post.id)) {
     throw new Error('The model is unavailable for this post right now (simulated failure for a trial).')
@@ -548,7 +562,7 @@ async function generateAndSave(runtime, post) {
   // title-only summary: it fails this story before the model is called.
   const comments = await fetchTopLevelComments(runtime, post)
   const { lines } = await askForSummary(runtime, post, comments)
-  await persistSummary(runtime, post, lines)
+  await persistSummary(runtime, post, lines, revision)
   runtime.generated.add(post.id)
   return lines
 }
@@ -562,19 +576,21 @@ async function generateAndSave(runtime, post) {
 export async function summarisePostState(runtime, post) {
   try {
     await storageSettled(runtime)
+    const revision = storyFingerprint(post)
+    runtime.latestRevision.set(post.id, revision)
     const saved = savedSummary(runtime, post)
     if (saved) return { status: 'ready', lines: saved }
-    let pending = runtime.inFlight.get(post.id)
+    let pending = runtime.inFlight.get(revision)
     if (!pending) {
       pending = (async () => {
         try {
-          const lines = await generateAndSave(runtime, post)
+          const lines = await generateAndSave(runtime, post, revision)
           return { status: 'ready', lines }
         } finally {
-          runtime.inFlight.delete(post.id)
+          runtime.inFlight.delete(revision)
         }
       })()
-      runtime.inFlight.set(post.id, pending)
+      runtime.inFlight.set(revision, pending)
     }
     return await pending
   } catch (error) {
@@ -599,6 +615,7 @@ async function loadToday(runtime, now = new Date()) {
   const stories = await sourceOf(runtime).showStories()
   const ranked = rankToday(stories, now)
   runtime.posts = new Map(ranked.map(post => [post.id, post]))
+  for (const post of ranked) runtime.latestRevision.set(post.id, storyFingerprint(post))
   return ranked
 }
 

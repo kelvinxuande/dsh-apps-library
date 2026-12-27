@@ -1,6 +1,6 @@
 {
   "name": "invoice-watch",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "See every invoice in your Xero organisation with its number, contact and status, and narrow the rows by status.",
   "type": "module",

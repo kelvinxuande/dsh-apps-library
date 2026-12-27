@@ -766,3 +766,30 @@ test('the screen uses the exact failure, retry and progress wording and keeps it
   assert.match(source, /'aria-live': 'polite'/)
   assert.match(source, /'aria-label': 'Writing summaries'/)
 })
+
+test('an older in-flight story cannot supply or overwrite a newer summary', async () => {
+  let release, started
+  const pending = new Promise(resolve => { release = resolve })
+  const ready = new Promise(resolve => { started = resolve })
+  const { runtime, ctx } = makeRuntime({ answer: async (_, index) => {
+    if (index === 0) {
+      started()
+      await pending
+      return 'Old story.\nOld details.'
+    }
+    return 'New story.\nNew details.'
+  } })
+  const old = { id: 1, title: 'Old', kids: [] }
+  const current = { ...old, title: 'New' }
+  const first = plugin.summarisePostState(runtime, old)
+  // A failure before the model starts must fail the test instead of leaving it waiting.
+  const early = await Promise.race([ready, first])
+  assert.equal(early, undefined, 'The first summary finished before reaching the model')
+  const latest = await Promise.all([plugin.summarisePostState(runtime, current), plugin.summarisePostState(runtime, current)])
+  release()
+  await first
+  assert.equal(ctx.calls.length, 2)
+  assert.deepEqual(latest.map(s => s.lines[0]), ['New story.', 'New story.'])
+  assert.deepEqual(plugin.savedSummary(runtime, current), latest[0].lines)
+  assert.equal(plugin.savedSummary(runtime, old), null)
+})

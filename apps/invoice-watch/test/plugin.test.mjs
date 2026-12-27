@@ -612,3 +612,62 @@ test('the route gives the screen the same answer as the operation, and a reason 
   assert.match(body.error, /HTTP 403/)
   assert.equal('rows' in body, false)
 })
+
+test('the tool can use the credential store after it starts and refuses to redeem a token before then', async t => {
+  const fake = new FakeXero()
+  t.mock.method(globalThis, 'fetch', fake.fetch)
+  let tool, store, saved
+  plugin.apply({
+    get: name => name === 'credentials' ? store : undefined,
+    tools: { register: registered => { tool = registered } },
+    effect: start => start(),
+    inject: () => {},
+  }, configFor())
+
+  await assert.rejects(tool.execute({}), /needs the Harness credential store/)
+  assert.equal(fake.requests.length, 0)
+  store = {
+    resolve: async () => undefined,
+    set: async (_, value) => { saved = value },
+  }
+  assert.equal((await tool.execute({})).summary, '12 invoices')
+  assert.equal(saved, fake.currentRefreshToken)
+})
+
+test('a new session recovers a rotation and a new seed starts a separate family', async () => {
+  const fake = new FakeXero()
+  const saved = new Map()
+  const credentials = {
+    resolve: async name => ({ value: saved.get(name) }),
+    set: async (name, value) => saved.set(name, value),
+  }
+  const deps = { fetch: fake.fetch, credentials, requireStore: true }
+  await plugin.createSession(configFor(), deps).refreshAccessToken()
+  await plugin.createSession(configFor(), deps).refreshAccessToken()
+  assert.equal(new URLSearchParams(fake.tokenRequests[1].body).get('refresh_token'), 'rotated-refresh-1')
+  fake.currentRefreshToken = 'new-seed'
+  await plugin.createSession(configFor({ refreshToken: 'new-seed' }), deps).refreshAccessToken()
+  assert.equal(new URLSearchParams(fake.tokenRequests[2].body).get('refresh_token'), 'new-seed')
+})
+
+test('a failed save prevents accounting reads and retries storage before the next exchange', async () => {
+  const fake = new FakeXero()
+  let saved
+  const credentials = {
+    resolve: async () => undefined,
+    set: async (_, value) => {
+      if (!saved) {
+        saved = 'retry'
+        throw new Error('store unavailable')
+      }
+      saved = value
+    },
+  }
+  const session = plugin.createSession(configFor(), { fetch: fake.fetch, credentials })
+  await assert.rejects(session.readInvoices(), /could not save/)
+  assert.equal(fake.requests.length, 1)
+  assert.equal(session.state.accessToken, null)
+  await session.refreshAccessToken()
+  assert.equal(saved, 'rotated-refresh-2')
+  assert.equal(new URLSearchParams(fake.tokenRequests[1].body).get('refresh_token'), 'rotated-refresh-1')
+})

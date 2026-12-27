@@ -426,6 +426,15 @@ test('retries the same fragment after a 429 without advancing the offset', async
   assert.deepEqual(rt.sleeps, [2000])
 })
 
+test('a lost final reply or a server error never starts a second upload', async () => {
+  for (const failure of [() => { throw new Error('lost reply') }, () => json(503, {})]) {
+    const { error, rt } = await uploadWithFinalReply(failure)
+    assertUnconfirmed(error, { action: 'bytes 0-1023 of 1024', status: error.status })
+    assert.deepEqual(rt.calls.map(c => c.init.method), ['POST', 'PUT'])
+    assert.deepEqual(rt.sleeps, [])
+  }
+})
+
 test('restarts the whole upload from a new session when a fragment answers 404', async () => {
   const bytes = Buffer.alloc(327680 + 10, 3)
   const rt = runtime()

@@ -12,6 +12,7 @@
  * request asks for JSON with Accept, follows every page, and waits out a rate-limit refusal before
  * retrying the same call.
  */
+import { createHash } from 'node:crypto'
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 
@@ -210,6 +211,7 @@ export function createSession(config = {}, deps = {}) {
     refreshToken: textOf(config.refreshToken),
     tenantId: null,
     refreshInFlight: null,
+    pendingSave: false,
   }
 
   const missing = () => {
@@ -248,9 +250,40 @@ export function createSession(config = {}, deps = {}) {
     }
   }
 
+  // A newly configured seed or identity must start its own token family.
+  // Keep the seed out of the credential name and the rotated token out of settings.
+  let store
+  let credential
+  async function restoreToken() {
+    if (!store || credential) return
+    const identity = [tokenEndpoint(config).href, textOf(config.clientId), state.refreshToken]
+    const key = 'INVOICE_WATCH_REFRESH_' + createHash('sha256').update(JSON.stringify(identity)).digest('hex').toUpperCase()
+    try {
+      const saved = await store.resolve(key)
+      state.refreshToken = textOf(saved?.value) || state.refreshToken
+      credential = key
+    } catch {
+      throw new Error('Invoice Watch could not read the saved Xero refresh token. Check the Harness credential store.')
+    }
+  }
+
+  async function saveToken() {
+    if (!state.pendingSave) return
+    try {
+      await store.set(credential, state.refreshToken)
+      state.pendingSave = false
+    } catch {
+      throw new Error('Invoice Watch could not save the rotated Xero refresh token. Restore access to the credential store and retry before closing the app.')
+    }
+  }
+
   /** Redeem the current refresh token. A new refresh token from the reply is kept at once for the next refresh. */
   async function requestToken() {
     missing()
+    store ??= deps.credentials
+    if (deps.requireStore && !store) throw new Error('Invoice Watch needs the Harness credential store to save rotated refresh tokens. Open the app in a web profile.')
+    await restoreToken()
+    await saveToken()
     const url = tokenEndpoint(config)
     const basic = Buffer.from(`${textOf(config.clientId)}:${textOf(config.clientSecret)}`).toString('base64')
     const form = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: state.refreshToken })
@@ -276,10 +309,14 @@ export function createSession(config = {}, deps = {}) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new Error('Xero identity sent an unexpected reply while refreshing the access token. Nothing was listed; try again.')
     }
+    // Persist rotation before using the access token, even if the rest of the reply is invalid.
+    if (typeof body.refresh_token === 'string' && body.refresh_token.trim()) {
+      state.refreshToken = body.refresh_token.trim()
+      state.pendingSave = Boolean(store)
+      await saveToken()
+    }
     const access = typeof body.access_token === 'string' ? body.access_token.trim() : ''
     if (!access) throw new Error('Xero identity did not return an access token. Check the refreshToken setting under Plugins, then try again. Nothing was listed.')
-    // Keep the rotated refresh token immediately, before any accounting call can fail or be retried.
-    if (typeof body.refresh_token === 'string' && body.refresh_token.trim()) state.refreshToken = body.refresh_token.trim()
     state.accessToken = access
     return access
   }
@@ -483,7 +520,11 @@ export async function handle(req, res, config = Config({}), deps = {}) {
 
 export function apply(ctx, config = Config({})) {
   // One session for the route and the tool: the rotated refresh token and tenant id survive between calls.
-  const session = createSession(config)
+  // The Harness can finish starting its credential service after this plugin is applied.
+  const session = createSession(config, {
+    get credentials() { return ctx.get?.('credentials') },
+    requireStore: true,
+  })
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'invoice_watch_run',
     description: 'List the invoices in the configured Xero organisation, with each invoice\'s number, contact name and status, and a count such as "12 invoices". Every page is read. Optionally narrow to invoices of one status, ignoring case and surrounding spaces; leave the status out to list every invoice.',

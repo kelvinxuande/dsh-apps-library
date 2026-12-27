@@ -303,7 +303,7 @@ const retryDeps = deps => ({
 })
 
 /** Read the whole Roster tab. A working custom base path is remembered for this call only when a 404 falls through to it. */
-export async function readRoster(config = {}, deps = {}) {
+async function readValues(config, deps) {
   const token = tokenOf(config)
   const spreadsheetId = spreadsheetIdOf(config)
   const bases = apiBases(config)
@@ -328,35 +328,44 @@ export async function readRoster(config = {}, deps = {}) {
     if (!Array.isArray(values)) {
       throw new Error('Google Sheets sent an unexpected reply while reading the Roster tab (expected a list of rows). No rows were loaded. Try again.')
     }
-    return parseRoster(values)
+    return { base, values }
   }
   throw notFoundError(false)
+}
+
+export async function readRoster(config = {}, deps = {}) {
+  return parseRoster((await readValues(config, deps)).values)
 }
 
 /** Put the live total formula into Roster!I1. Resolves only after Sheets confirms the update with a successful reply. */
 export async function writeTotal(config = {}, deps = {}) {
   const token = tokenOf(config)
   const spreadsheetId = spreadsheetIdOf(config)
-  const bases = apiBases(config)
   const { fetchImpl, sleep, now, random } = retryDeps(deps)
   if (typeof fetchImpl !== 'function') {
     throw new Error('This runtime cannot make web requests, so the total cannot be written. The total was not written.')
   }
   const unreadable = () => new Error('Google Sheets sent a reply that could not be read as JSON after the update request. The total may or may not have reached cell I1; check the spreadsheet before trying again.')
-  for (const base of bases) {
-    const answer = await askSheets(writeUrl(base, spreadsheetId), { method: 'PUT', token, body: { values: [[TOTAL_FORMULA]] }, writing: true, fetchImpl, sleep, now, random })
-    if (answer.status === 404) continue
-    if (!answer.ok) throw failureFor(answer, token, true)
-    let body
-    try {
-      body = JSON.parse(answer.text)
-    } catch {
-      throw unreadable()
-    }
-    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw unreadable()
-    return { updatedRange: typeof body.updatedRange === 'string' ? body.updatedRange : null }
+  const { base, values } = await readValues(config, deps)
+  const headers = Array.isArray(values[0]) ? values[0].map(headingOf) : []
+  if (headers.indexOf('cost') !== 4 || headers.lastIndexOf('cost') !== 4) {
+    throw new Error('Write total needs a single Cost heading in column E. The total was not written.')
   }
-  throw notFoundError(true)
+  const answer = await askSheets(writeUrl(base, spreadsheetId), { method: 'PUT', token, body: { values: [[TOTAL_FORMULA]] }, writing: true, fetchImpl, sleep, now, random })
+  if (answer.status === 404) throw notFoundError(true)
+  if (!answer.ok) throw failureFor(answer, token, true)
+  let body
+  try {
+    body = JSON.parse(answer.text)
+  } catch {
+    throw unreadable()
+  }
+  if (!body || typeof body.updatedRange !== 'string' ||
+      !/^(?:Roster|'Roster')!I1(?::I1)?$/i.test(body.updatedRange) || body.updatedCells !== 1 ||
+      (body.spreadsheetId !== undefined && body.spreadsheetId !== spreadsheetId)) {
+    throw new Error('Google Sheets did not confirm one updated cell at Roster!I1. Check the spreadsheet before trying again.')
+  }
+  return { updatedRange: body.updatedRange }
 }
 
 /**

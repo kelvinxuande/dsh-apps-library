@@ -363,7 +363,11 @@ export async function markMessageRead(messageId, config = {}, deps = {}) {
 /** The one action the screen can send, or the listing that opening the screen asks for. */
 function actionOf(input) {
   const action = input?.action
-  if (action === undefined || action === null || action === '' || action === 'list') {
+  if (action === 'list') {
+    if (textOf(input.messageId) || textOf(input.id)) throw new Error('A list request cannot include a message ID. Leave it out to list the Inbox.')
+    return 'list'
+  }
+  if (action === undefined || action === null || action === '') {
     return textOf(input?.messageId ?? input?.id) ? 'Mark read' : 'list'
   }
   if (ACTIONS.includes(action)) return 'Mark read'

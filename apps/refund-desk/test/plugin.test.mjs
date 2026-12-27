@@ -62,12 +62,14 @@ const knownCharge = (id, more = {}) => ({
 })
 
 /** The exact input a user-confirmed refund passes: action, charge id and the preview's code. */
-const confirmedInput = (chargeId, more = {}) => {
-  const amount = more.amount ?? 4500
-  const refunded = more.amountRefunded ?? 0
-  const currency = String(more.currency ?? 'usd').toLowerCase()
-  return { action: 'Refund', chargeId, confirmation: plugin.confirmationCodeFor(chargeId, currency, amount - refunded) }
+async function confirmedInput(chargeId, cfg = config()) {
+  const { fetch } = withAccount([knownCharge(chargeId)])
+  const { confirmation } = await plugin.previewRefund(chargeId, cfg, { fetch })
+  return { action: 'Refund', chargeId, confirmation }
 }
+
+const approve = async () => true
+const questions = { ask: async ({ questions }) => ({ answers: [{ id: questions[0].id, selected: ['Confirm refund'] }] }) }
 
 /**
  * A local mock account: GET /v1/charges answers the listing (and any refund preview or
@@ -91,9 +93,9 @@ const withAccount = (charges, post) => {
 
 /** Call the app's route handler directly with local chunks; no server or network is involved. */
 async function routeCall(chunks = [], options = {}) {
-  const { method = 'POST', cfg = config(), deps = {} } = options
+  const { method = 'POST', cfg = config(), deps = {}, headers = {} } = options
   const list = Array.isArray(chunks) ? chunks : [chunks]
-  const req = Object.assign(Readable.from(list), { method })
+  const req = Object.assign(Readable.from(list), { method, headers })
   const res = {
     statusCode: undefined,
     headers: {},
@@ -102,6 +104,14 @@ async function routeCall(chunks = [], options = {}) {
   }
   await plugin.handle(req, res, cfg, deps)
   return res
+}
+
+const confirmedClick = { 'x-refund-decision': 'confirm', 'sec-fetch-site': 'same-origin' }
+
+async function routePreview(chargeId, deps) {
+  const response = await routeCall(JSON.stringify({ action: 'preview', chargeId }), { deps })
+  assert.equal(response.statusCode, 200)
+  return response.body.confirmation
 }
 
 test('settings: the key is trimmed; a missing or unusable key is refused in words before any request', async () => {
@@ -396,7 +406,7 @@ test('dropped connections while listing are retried with backoff; exhausted retr
 test('refund: POSTs a form-encoded full refund with Basic auth and an Idempotency-Key, then reports Refunded', async () => {
   const { fetch, listCalls, postCalls } = withAccount([knownCharge('ch_later')], async () =>
     jsonResponse(200, { id: 're_123', object: 'refund', amount: 4500, charge: 'ch_later', currency: 'usd', status: 'succeeded' }))
-  const result = await plugin.run(confirmedInput('ch_later'), config(), { fetch, sleep: async () => {} })
+  const result = await plugin.run(await confirmedInput('ch_later'), config(), { approve, fetch, sleep: async () => {} })
   assert.deepEqual(result, { summary: 'Refunded ch_later in full.', refundedId: 'ch_later', refundId: 're_123', alreadyRefunded: false })
   assert.equal(listCalls.length, 1, 'the charge is read again before the confirmed write')
   assert.equal(listCalls[0].init.method, 'GET')
@@ -431,8 +441,8 @@ test('refund: a second call for the same charge reuses the key and Stripe record
     refunds += 1
     return jsonResponse(200, payload)
   })
-  const first = await plugin.run(confirmedInput('ch_015'), config(), { fetch })
-  const second = await plugin.run(confirmedInput('ch_015'), config(), { fetch })
+  const first = await plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch })
+  const second = await plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch })
   assert.equal(refunds, 1)
   assert.equal(listCalls.length, 2)
   assert.equal(postCalls.length, 2)
@@ -454,8 +464,8 @@ test('refund: simultaneous presses for one charge share one in-flight request', 
     stored = { id: 're_shared', object: 'refund', amount: 4500, charge: 'ch_015', status: 'succeeded' }
     return jsonResponse(200, stored)
   })
-  const first = plugin.run(confirmedInput('ch_015'), config(), { fetch })
-  const second = plugin.run(confirmedInput('ch_015'), config(), { fetch })
+  const first = plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch })
+  const second = plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch })
   await new Promise(resolve => setImmediate(resolve))
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(postCalls.length, 1)
@@ -483,7 +493,7 @@ test('refund: a dropped connection after Stripe applied the refund is retried wi
     }
     return jsonResponse(200, saved)
   })
-  const result = await plugin.run(confirmedInput('ch_015'), config(), { fetch, sleep: async ms => { sleeps.push(ms) } })
+  const result = await plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch, sleep: async ms => { sleeps.push(ms) } })
   assert.equal(listCalls.length, 1)
   assert.equal(calls.length, 2)
   assert.equal(refunds, 1)
@@ -506,7 +516,7 @@ test('refund: if every retry is lost the outcome is reported as unknown, separat
     error.cause = { code: 'ECONNRESET' }
     throw error
   })
-  await assert.rejects(plugin.run(confirmedInput('ch_015'), config(), { fetch: broken, sleep: async ms => { sleeps.push(ms) } }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_015'), config(), { approve, fetch: broken, sleep: async ms => { sleeps.push(ms) } }), error => {
     assert.match(error.message, /Could not reach Stripe at https:\/\/stripe\.example\.test \(ECONNRESET\)/)
     assert.match(error.message, /refund outcome for ch_015 is unknown/)
     assert.match(error.message, /refund was not confirmed; press Refund again to retry safely/)
@@ -532,7 +542,7 @@ test('refund: HTTP 429 waits Retry-After and repeats the identical idempotent PO
     return jsonResponse(200, saved)
   })
   // First reply is a 429 and creates nothing; the second creates the refund and returns it.
-  const result = await plugin.run(confirmedInput('ch_015'), config(), {
+  const result = await plugin.run(await confirmedInput('ch_015'), config(), { approve,
     fetch,
     sleep: async ms => {
       sleeps.push(ms)
@@ -551,7 +561,7 @@ test('refund: a charge Stripe says was already refunded is reported as refunded,
   const { fetch, postCalls } = withAccount([knownCharge('ch_old')], async () => {
     return jsonResponse(400, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge ch_old has already been refunded.' } })
   })
-  const result = await plugin.run(confirmedInput('ch_old'), config(), { fetch, sleep: async () => {} })
+  const result = await plugin.run(await confirmedInput('ch_old'), config(), { approve, fetch, sleep: async () => {} })
   assert.equal(result.refundedId, 'ch_old')
   assert.equal(result.alreadyRefunded, true)
   assert.match(result.summary, /^Refunded ch_old in full\./)
@@ -564,30 +574,30 @@ test('refund: refusals keep the charge unmarked and explain why; the key is neve
   const cfg = { apiKey: secret, baseUrl: BASE }
   const account = post => withAccount([knownCharge('ch_1')], post)
   const unauthorized = account(async (url, init) => { assert.equal(basicOf(init), `${secret}:`); return jsonResponse(401, { error: { message: `Invalid API Key provided: ${secret}` } }) })
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), cfg, { fetch: unauthorized.fetch, sleep: async () => {} }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1', cfg), cfg, { approve, fetch: unauthorized.fetch, sleep: async () => {} }), error => {
     assert.equal(error.message, 'Stripe refused the API key (HTTP 401). Check the `apiKey` setting under Plugins, then reopen Refund Desk.')
     assert.equal(error.message.includes(secret), false)
     return true
   })
   assert.equal(unauthorized.postCalls.length, 1)
   const forbidden = account(async () => jsonResponse(403, { error: { type: 'invalid_request_error', message: 'Restricted key lacks refunds write' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), cfg, { fetch: forbidden.fetch }), /refused permission to create this refund \(HTTP 403\).*can read charges and create refunds/)
+  await assert.rejects(plugin.run(await confirmedInput('ch_1', cfg), cfg, { approve, fetch: forbidden.fetch }), /refused permission to create this refund \(HTTP 403\).*can read charges and create refunds/)
   // A real refusal is not mistaken for success.
   const refused = account(async () => jsonResponse(400, { error: { type: 'invalid_request_error', code: 'parameter_invalid_empty', message: 'You must provide a charge.' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), cfg, { fetch: refused.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1', cfg), cfg, { approve, fetch: refused.fetch }), error => {
     assert.match(error.message, /Stripe refused the refund for ch_1 \(HTTP 400\): parameter_invalid_empty: You must provide a charge\./)
     assert.match(error.message, /was not marked as refunded; try again/)
     assert.equal(error.message.includes(secret), false)
     return true
   })
   const failedBody = account(async () => jsonResponse(200, { id: 're_failed', object: 'refund', status: 'failed', charge: 'ch_1' }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), cfg, { fetch: failedBody.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1', cfg), cfg, { approve, fetch: failedBody.fetch }), error => {
     assert.match(error.message, /did not complete the refund for ch_1 \(refund status: failed\)/)
     assert.equal(error.outcome, 'failed')
     return true
   })
   const conflict = account(async () => jsonResponse(409, { error: { type: 'idempotency_error', code: 'idempotency_key_in_use', message: 'Keys for idempotent requests can only be used with the same parameters.' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), cfg, { fetch: conflict.fetch }), /idempotency conflict while refunding ch_1 \(HTTP 409\)/)
+  await assert.rejects(plugin.run(await confirmedInput('ch_1', cfg), cfg, { approve, fetch: conflict.fetch }), /idempotency conflict while refunding ch_1 \(HTTP 409\)/)
   assert.equal(forbidden.postCalls.length, 1)
   assert.equal(refused.postCalls.length, 1)
   assert.equal(failedBody.postCalls.length, 1)
@@ -611,7 +621,7 @@ test('refund: the charge id is validated locally before any request is made', as
 test('refund: only a succeeded refund object, with its own id and the requested charge, confirms; every other reply is unknown', async () => {
   const good = { id: 're_good', object: 'refund', amount: 4500, charge: 'ch_1', currency: 'usd', status: 'succeeded' }
   const okFetch = withAccount([knownCharge('ch_1')], async () => jsonResponse(200, good))
-  const confirmed = await plugin.run({ action: 'refund', ...confirmedInput('ch_1') }, config(), { fetch: okFetch.fetch })
+  const confirmed = await plugin.run({ action: 'refund', ...await confirmedInput('ch_1') }, config(), { approve, fetch: okFetch.fetch })
   assert.deepEqual(confirmed, { summary: 'Refunded ch_1 in full.', refundedId: 'ch_1', refundId: 're_good', alreadyRefunded: false })
 
   const badReplies = [
@@ -631,7 +641,7 @@ test('refund: only a succeeded refund object, with its own id and the requested 
   ]
   for (const [payload, pattern] of badReplies) {
     const { fetch, postCalls } = withAccount([knownCharge('ch_1')], async () => jsonResponse(200, payload))
-    await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch }), error => {
+    await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch }), error => {
       assert.equal(error.outcome, 'unknown', `outcome for ${JSON.stringify(payload)}`)
       assert.match(error.message, pattern)
       assert.match(error.message, /The refund outcome is unknown/)
@@ -644,7 +654,7 @@ test('refund: only a succeeded refund object, with its own id and the requested 
   }
   // A reply that echoes the key where a refund id belongs is refused without echoing it back.
   const leaky = withAccount([knownCharge('ch_1')], async () => jsonResponse(200, { id: `re_${KEY}`, object: 'refund', charge: 'ch_1', status: 'requires_action' }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: leaky.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: leaky.fetch }), error => {
     assert.equal(error.outcome, 'unknown')
     assert.equal(error.message.includes(KEY), false)
     return true
@@ -654,7 +664,7 @@ test('refund: only a succeeded refund object, with its own id and the requested 
 test('refund: pending and requires_action outcomes are reported as pending, separately from confirmed and unknown', async () => {
   for (const status of ['pending', 'requires_action']) {
     const { fetch, postCalls } = withAccount([knownCharge('ch_1')], async () => jsonResponse(200, { id: 're_wait', object: 'refund', amount: 4500, charge: 'ch_1', currency: 'usd', status }))
-    await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch }), error => {
+    await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch }), error => {
       assert.equal(error instanceof plugin.RefundOutcomeError, true)
       assert.equal(error.outcome, 'pending')
       assert.equal(error.chargeId, 'ch_1')
@@ -674,7 +684,7 @@ test('refund: pending and requires_action outcomes are reported as pending, sepa
 test('refund: failed, canceled and cancelled statuses are known failures, not pending or unknown', async () => {
   for (const status of ['failed', 'canceled', 'cancelled']) {
     const { fetch, postCalls } = withAccount([knownCharge('ch_1')], async () => jsonResponse(200, { id: 're_no', object: 'refund', charge: 'ch_1', status }))
-    await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch }), error => {
+    await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch }), error => {
       assert.equal(error.outcome, 'failed')
       assert.equal(error.status, status)
       assert.match(error.message, new RegExp(`^Stripe did not complete the refund for ch_1 \\(refund status: ${status}\\)`))
@@ -697,7 +707,7 @@ test('refund: an empty, unreadable or non-object 2xx reply is unknown and never 
   ]
   for (const [fetch, pattern] of replies) {
     const { fetch: accountFetch, postCalls } = withAccount([knownCharge('ch_1')], fetch)
-    await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: accountFetch }), error => {
+    await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: accountFetch }), error => {
       assert.equal(error.outcome, 'unknown')
       assert.match(error.message, pattern)
       assert.match(error.message, /refund outcome is unknown/)
@@ -712,7 +722,7 @@ test('refund: an empty, unreadable or non-object 2xx reply is unknown and never 
 test('refund: exhausted 429 retries and 5xx replies are reported as unknown; a 4xx refusal stays a known refusal', async () => {
   const sleeps = []
   const throttled = withAccount([knownCharge('ch_1')], async () => jsonResponse(429, { error: { type: 'rate_limit_error', message: 'Too many requests' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: throttled.fetch, sleep: async ms => { sleeps.push(ms) } }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: throttled.fetch, sleep: async ms => { sleeps.push(ms) } }), error => {
     assert.equal(error.outcome, 'unknown')
     assert.match(error.message, /still rate-limiting requests \(HTTP 429\) after 8 retries/)
     assert.match(error.message, /refund outcome for ch_1 is unknown: the refund was not confirmed; press Refund again to retry safely/)
@@ -724,7 +734,7 @@ test('refund: exhausted 429 retries and 5xx replies are reported as unknown; a 4
   assert.deepEqual(sleeps, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
 
   const unavailable = withAccount([knownCharge('ch_1')], async () => jsonResponse(503, { error: { type: 'api_error', code: 'api_error', message: 'The server had an error while processing your request.' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: unavailable.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: unavailable.fetch }), error => {
     assert.equal(error.outcome, 'unknown')
     assert.match(error.message, /while refunding ch_1 \(HTTP 503\): api_error: The server had an error/)
     assert.match(error.message, /refund outcome is unknown/)
@@ -734,7 +744,7 @@ test('refund: exhausted 429 retries and 5xx replies are reported as unknown; a 4
   })
 
   const declined = withAccount([knownCharge('ch_1')], async () => jsonResponse(402, { error: { type: 'card_error', code: 'card_declined', message: 'Your card was declined.' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: declined.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: declined.fetch }), error => {
     assert.equal(error.outcome, undefined)
     assert.match(error.message, /Stripe refused the refund for ch_1 \(HTTP 402\): card_declined: Your card was declined/)
     assert.doesNotMatch(error.message, /unknown|pending/i)
@@ -745,7 +755,7 @@ test('refund: exhausted 429 retries and 5xx replies are reported as unknown; a 4
 
 test('refund: an already-refunded error that names a different charge does not mark this charge refunded', async () => {
   const different = withAccount([knownCharge('ch_1')], async () => jsonResponse(400, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge ch_other has already been refunded.' } }))
-  await assert.rejects(plugin.run(confirmedInput('ch_1'), config(), { fetch: different.fetch }), error => {
+  await assert.rejects(plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: different.fetch }), error => {
     assert.match(error.message, /Stripe refused the refund for ch_1 \(HTTP 400\): charge_already_refunded: Charge ch_other has already been refunded\./)
     assert.equal(error.outcome, undefined)
     assert.equal(error.refundedId, undefined)
@@ -753,7 +763,7 @@ test('refund: an already-refunded error that names a different charge does not m
   })
   assert.equal(different.postCalls.length, 1)
   const generic = withAccount([knownCharge('ch_1')], async () => jsonResponse(400, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'This charge has already been refunded.' } }))
-  const result = await plugin.run(confirmedInput('ch_1'), config(), { fetch: generic.fetch })
+  const result = await plugin.run(await confirmedInput('ch_1'), config(), { approve, fetch: generic.fetch })
   assert.equal(result.refundedId, 'ch_1')
   assert.equal(result.alreadyRefunded, true)
   assert.equal(result.refundId, '')
@@ -779,13 +789,13 @@ test('actions: listing is the default only when no charge is named; refund works
   const blankAction = await plugin.run({ action: '   ' }, config(), { fetch })
   assert.equal(blankAction.summary, '1 charge')
   assert.equal(posts.length, 0)
-  const withAction = await plugin.run({ chargeId: 'ch_001', action: '  ReFuNd  ', confirmation: plugin.confirmationCodeFor('ch_001', 'usd', 1001) }, config(), { fetch })
+  const withAction = await plugin.run({ chargeId: 'ch_001', action: '  ReFuNd  ', confirmation: (await plugin.previewRefund('ch_001', config(), { fetch })).confirmation }, config(), { fetch, approve })
   assert.equal(withAction.refundedId, 'ch_001')
   assert.equal(withAction.refundId, 're_1')
   assert.deepEqual(posts.map(post => post.init.body), ['charge=ch_001'])
   await assert.rejects(plugin.run({ action: 'Explode' }, config(), { fetch }), /is not one of Refund, nor listing the charges/)
   await assert.rejects(plugin.run({ action: 42 }, config(), { fetch }), /is not one of Refund, nor listing the charges/)
-  assert.equal(gets, 4, 'three listings and one confirmation check of the charge as it stands now')
+  assert.equal(gets, 5, 'three listings, a preview and one confirmation check of the charge as it stands now')
   assert.equal(posts.length, 1)
 })
 
@@ -809,9 +819,9 @@ test('actions: ambiguous or unsupported input is refused before any request is s
     [{ action: 'refund', charge: 'ch_001' }, /Unexpected input field: "charge"/],
     [{ refund: true, chargeId: 'ch_001' }, /Unexpected input field: "refund"/],
     [{ action: 'refund', chargeId: 'ch_001', confirmation: 'refund-desk:confirm:ch_001:usd:USD:1001', amount: 100 }, /Unexpected input field: "amount"/],
-    [{ action: 'preview', chargeId: 'ch_001', confirmation: plugin.confirmationCodeFor('ch_001', 'usd', 1001) }, /preview.*confirmation|confirmation.*preview/is],
-    [{ action: 'list', confirmation: plugin.confirmationCodeFor('ch_001', 'usd', 1001) }, /Ambiguous input: action "list" cannot be combined with a confirmation/],
-    [{ confirmation: plugin.confirmationCodeFor('ch_001', 'usd', 1001) }, /without an explicit action.*ambiguous/s],
+    [{ action: 'preview', chargeId: 'ch_001', confirmation: 'unissued-code' }, /preview.*confirmation|confirmation.*preview/is],
+    [{ action: 'list', confirmation: 'unissued-code' }, /Ambiguous input: action "list" cannot be combined with a confirmation/],
+    [{ confirmation: 'unissued-code' }, /without an explicit action.*ambiguous/s],
     [{ action: 'preview' }, /No charge was chosen for a refund preview/],
     [{ action: 'preview', chargeId: '' }, /No charge was chosen for a refund preview/],
     [{ action: 'preview', chargeId: 'ch_001\nX-Evil: 1' }, /control characters/],
@@ -882,7 +892,7 @@ test('the route gives the screen the same listing and refund answers as the tool
   }
   const deps = { fetch, sleep: async () => {} }
   const call = async (method, body, cfg = config(), handlerDeps = deps) => {
-    const req = Object.assign(Readable.from(body === undefined ? [] : [body]), { method })
+    const req = Object.assign(Readable.from(body === undefined ? [] : [body]), { method, headers: confirmedClick })
     const res = { headers: {}, setHeader(key, value) { this.headers[key] = value }, end(text) { this.body = JSON.parse(text) } }
     await plugin.handle(req, res, cfg, handlerDeps)
     return res
@@ -895,7 +905,8 @@ test('the route gives the screen the same listing and refund answers as the tool
   assert.equal(listed.body.rows[1].Amount, '$45.00')
   assert.equal(listed.body.rows[2].id, 'ch_015')
   assert.equal(listed.body.rows[2].Status, 'Not refunded')
-  const refunded = await call('POST', JSON.stringify({ action: 'Refund', chargeId: 'ch_015', confirmation: plugin.confirmationCodeFor('ch_015', 'usd', 4500) }))
+  const preview = await call('POST', JSON.stringify({ action: 'preview', chargeId: 'ch_015' }))
+  const refunded = await call('POST', JSON.stringify({ action: 'Refund', chargeId: 'ch_015', confirmation: preview.body.confirmation }))
   assert.equal(refunded.statusCode, 200)
   assert.equal(refunded.body.refundedId, 'ch_015')
   assert.equal(refunded.body.refundId, 're_route')
@@ -911,7 +922,7 @@ test('the route gives the screen the same listing and refund answers as the tool
 
 test('route: a JSON body split inside multi-byte UTF-8 characters is decoded once and the exact charge id is refunded', async () => {
   const chargeId = 'ch_é€😀'
-  const confirmation = plugin.confirmationCodeFor(chargeId, 'usd', 4500)
+  const confirmation = await routePreview(chargeId, { fetch: withAccount([knownCharge(chargeId)]).fetch })
   const body = JSON.stringify({ action: 'refund', chargeId, confirmation })
   const bytes = Buffer.from(body, 'utf8')
   assert.equal(bytes.includes(Buffer.from([0xc3, 0xa9])), true, 'the body holds a two-byte character')
@@ -926,7 +937,7 @@ test('route: a JSON body split inside multi-byte UTF-8 characters is decoded onc
     seen.push({ url: new URL(url).href, charged })
     return jsonResponse(200, { id: 're_utf8', object: 'refund', charge: charged, status: 'succeeded' })
   }
-  const res = await routeCall(oneByteChunks, { deps: { fetch, sleep: async () => {} } })
+  const res = await routeCall(oneByteChunks, { headers: confirmedClick, deps: { fetch, sleep: async () => {} } })
   assert.equal(res.statusCode, 200)
   assert.equal(res.body.refundedId, chargeId)
   assert.equal(res.body.refundId, 're_utf8')
@@ -946,7 +957,9 @@ test('route: a JSON body split inside multi-byte UTF-8 characters is decoded onc
       calls.push(charged)
       return jsonResponse(200, { id: 're_split', object: 'refund', charge: charged, status: 'succeeded' })
     }
-    const split = await routeCall([bytes.subarray(0, at), bytes.subarray(at)], { deps: { fetch: splitFetch, sleep: async () => {} } })
+    const code = await routePreview(chargeId, { fetch: splitFetch })
+    const request = Buffer.from(body.replace(confirmation, code))
+    const split = await routeCall([request.subarray(0, at), request.subarray(at)], { headers: confirmedClick, deps: { fetch: splitFetch, sleep: async () => {} } })
     assert.equal(split.statusCode, 200, `split at byte ${at}`)
     assert.equal(split.body.refundedId, chargeId, `split at byte ${at}`)
     assert.deepEqual(calls, [chargeId], `split at byte ${at}`)
@@ -1018,9 +1031,9 @@ test('route: ambiguous input and pending, failed or unknown refunds answer with 
     return new Response('', { status: 200 })
   }
   const deps = { fetch, sleep: async () => {} }
-  const confirmed = chargeId => JSON.stringify({ action: 'refund', chargeId, confirmation: plugin.confirmationCodeFor(chargeId, 'usd', 4500) })
+  const confirmed = async chargeId => JSON.stringify({ action: 'refund', chargeId, confirmation: await routePreview(chargeId, deps) })
 
-  const pending = await routeCall(confirmed('ch_pending'), { deps })
+  const pending = await routeCall(await confirmed('ch_pending'), { headers: confirmedClick, deps })
   assert.equal(pending.statusCode, 400)
   assert.equal(pending.body.outcome, 'pending')
   assert.equal(pending.body.refundedId, undefined)
@@ -1028,20 +1041,20 @@ test('route: ambiguous input and pending, failed or unknown refunds answer with 
   assert.doesNotMatch(pending.body.error, /^Refunded|in full\./)
   assert.equal(pending.raw.includes('refundedId'), false)
 
-  const failed = await routeCall(confirmed('ch_failed'), { deps })
+  const failed = await routeCall(await confirmed('ch_failed'), { headers: confirmedClick, deps })
   assert.equal(failed.statusCode, 400)
   assert.equal(failed.body.outcome, 'failed')
   assert.equal(failed.body.refundedId, undefined)
   assert.match(failed.body.error, /did not complete the refund for ch_failed \(refund status: failed\)/)
 
-  const wrongCharge = await routeCall(confirmed('ch_wrong'), { deps })
+  const wrongCharge = await routeCall(await confirmed('ch_wrong'), { headers: confirmedClick, deps })
   assert.equal(wrongCharge.statusCode, 400)
   assert.equal(wrongCharge.body.outcome, 'unknown')
   assert.equal(wrongCharge.body.refundedId, undefined)
   assert.match(wrongCharge.body.error, /does not name the requested charge/)
   assert.match(wrongCharge.body.error, /refund outcome is unknown/)
 
-  const emptyReply = await routeCall(confirmed('ch_empty'), { deps })
+  const emptyReply = await routeCall(await confirmed('ch_empty'), { headers: confirmedClick, deps })
   assert.equal(emptyReply.statusCode, 400)
   assert.equal(emptyReply.body.outcome, 'unknown')
   assert.equal(emptyReply.body.refundedId, undefined)
@@ -1074,7 +1087,7 @@ test('route: ambiguous input and pending, failed or unknown refunds answer with 
   assert.equal(forged.body.refundedId, undefined)
   assert.equal(seen.length, beforeAmbiguous, 'none of the ambiguous or unsupported requests reached Stripe')
 
-  const ok = await routeCall(confirmed('ch_ok'), { deps })
+  const ok = await routeCall(await confirmed('ch_ok'), { headers: confirmedClick, deps })
   assert.equal(ok.statusCode, 200)
   assert.deepEqual(ok.body, { summary: 'Refunded ch_ok in full.', refundedId: 'ch_ok', refundId: 're_ok', alreadyRefunded: false })
   assert.deepEqual(seen, ['ch_pending', 'ch_failed', 'ch_wrong', 'ch_empty', 'ch_ok'])
@@ -1083,6 +1096,7 @@ test('route: ambiguous input and pending, failed or unknown refunds answer with 
 test('the tool reports pending and unknown refund outcomes separately in readable text, never as a refund confirmation', async () => {
   const tools = []
   const ctx = {
+    get: name => name === 'userQuestions' ? questions : undefined,
     tools: { register: tool => { tools.push(tool); return () => {} } },
     effect: start => start(),
     inject: () => {},
@@ -1103,10 +1117,12 @@ test('the tool reports pending and unknown refund outcomes separately in readabl
     if (reply === 'succeeded') return jsonResponse(200, { id: 're_yes', object: 'refund', charge: 'ch_9', status: 'succeeded' })
     return new Response('', { status: 200 })
   }
-  const confirmation = plugin.confirmationCodeFor('ch_9', 'usd', 4500)
-  const refundInput = { action: 'refund', chargeId: 'ch_9', confirmation }
+  const refund = async () => {
+    const { confirmation } = await tools[0].execute({ action: 'preview', chargeId: 'ch_9' })
+    return tools[0].execute({ action: 'refund', chargeId: 'ch_9', confirmation })
+  }
   try {
-    const pending = await tools[0].execute(refundInput)
+    const pending = await refund()
     assert.equal(pending.outcome, 'pending')
     assert.equal(pending.refundedId, undefined)
     assert.equal(pending.refundId, undefined)
@@ -1119,7 +1135,7 @@ test('the tool reports pending and unknown refund outcomes separately in readabl
     assert.doesNotMatch(pendingText[0].text, /^Refunded/)
 
     reply = 'empty'
-    const unknown = await tools[0].execute(refundInput)
+    const unknown = await refund()
     assert.equal(unknown.outcome, 'unknown')
     assert.equal(unknown.refundedId, undefined)
     assert.deepEqual(unknown.rows, [])
@@ -1130,18 +1146,18 @@ test('the tool reports pending and unknown refund outcomes separately in readabl
     assert.equal(tools[0].output.render({}, unknown)[0].text, unknown.summary)
 
     reply = 'failed'
-    const failed = await tools[0].execute(refundInput)
+    const failed = await refund()
     assert.equal(failed.outcome, 'failed')
     assert.equal(failed.refundedId, undefined)
     assert.match(failed.summary, /did not complete the refund for ch_9/)
     assert.doesNotMatch(failed.summary, /pending|unknown/i)
 
     reply = 'succeeded'
-    const ok = await tools[0].execute(refundInput)
+    const ok = await refund()
     assert.deepEqual(ok, { summary: 'Refunded ch_9 in full.', refundedId: 'ch_9', refundId: 're_yes', alreadyRefunded: false })
     assert.deepEqual(tools[0].output.render({}, ok), [{ type: 'text', text: 'Refunded ch_9 in full.' }])
     assert.equal(writeReads.length, 4, 'one write attempt for each confirmed outcome test')
-    assert.equal(listReads.length, 4, 'each confirmed attempt re-reads the charge before writing')
+    assert.equal(listReads.length, 8, 'each attempt previews and rechecks the charge')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -1200,4 +1216,17 @@ test('agent text leads with the count and carries the id needed to refund; a ref
   const preview = plugin.agentText({ summary: 'Refund preview for charge ch_007: $45.00 USD ... No refund has been sent.', chargeId: 'ch_007', currency: 'usd', remaining: 4500, remainingAmount: '$45.00', confirmation: 'refund-desk:confirm:ch_007:usd:USD:4500', requiresConfirmation: true })
   assert.equal(preview, 'Refund preview for charge ch_007: $45.00 USD ... No refund has been sent.')
   assert.match(preview, /No refund has been sent/)
+})
+
+test('a route preview alone or a cross-origin request cannot approve a refund', async () => {
+  const deps = withAccount([knownCharge('ch_1')])
+  for (const headers of [{}, { ...confirmedClick, 'sec-fetch-site': 'cross-site' }]) {
+    const confirmation = await routePreview('ch_1', deps)
+    const body = JSON.stringify({ action: 'refund', chargeId: 'ch_1', confirmation })
+    const result = await routeCall(body, { deps, headers })
+    assert.equal(result.statusCode, 400)
+    assert.match(result.body.error, /has not been confirmed/)
+    assert.equal((await routeCall(body, { deps, headers: confirmedClick })).statusCode, 400)
+  }
+  assert.equal(deps.postCalls.length, 0)
 })

@@ -1,6 +1,6 @@
 {
   "name": "roster",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Show the people on a Google Sheet's Roster tab, with hours, cost as the sheet formats it, and manager, and write a live cost total into I1.",
   "type": "module",

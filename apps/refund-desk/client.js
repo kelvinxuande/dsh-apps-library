@@ -132,7 +132,7 @@ window.__ModuleLoader__.load({
           h('dt', null, 'Remaining amount'), h('dd', { className: 'refund-remaining' }, preview.remainingAmount)),
         h('p', { id: 'refund-confirm-detail', className: 'k-hint' }, `Refund the remaining ${preview.remainingAmount} ${currency} (${preview.remaining} minor units) on charge ${preview.chargeId} in full? Nothing is sent to Stripe until you confirm.`),
         h('div', { className: 'k-row' },
-          h('button', { type: 'button', className: 'k-button k-small', disabled: busy, onClick: () => onConfirm(preview), 'data-refund-confirm': preview.chargeId }, 'Confirm refund'),
+          h('button', { type: 'button', className: 'k-button k-small', disabled: busy, onClick: event => { if (event.nativeEvent?.isTrusted) return onConfirm(preview); }, 'data-refund-confirm': preview.chargeId }, 'Confirm refund'),
           h('button', { type: 'button', className: 'k-button k-quiet k-small', disabled: busy, onClick: onCancel }, 'Cancel')));
     }
 
@@ -217,7 +217,7 @@ window.__ModuleLoader__.load({
         setBusyId(previewed.chargeId);
         setError('');
         try {
-          const response = await fetch(ROUTE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'Refund', chargeId: previewed.chargeId, confirmation: previewed.confirmation }) });
+          const response = await fetch(ROUTE, { method: 'POST', headers: { 'content-type': 'application/json', 'x-refund-decision': 'confirm' }, body: JSON.stringify({ action: 'Refund', chargeId: previewed.chargeId, confirmation: previewed.confirmation }) });
           let body = null;
           try { body = await response.json(); } catch { body = null; }
           if (!response.ok) throw new Error(body?.error ?? `Refund Desk could not refund ${previewed.chargeId} (HTTP ${response.status}). Try again.`);
